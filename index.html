@@ -46,7 +46,7 @@
         <div class="command-footer"><span id="context-tip">Select a unit to issue orders.</span><button type="button" id="controls-button" class="text-button">Controls</button></div>
       </section>
       <section class="panel overview" aria-label="Battlefield map">
-        <div class="eyebrow overview-title"><span>Valley map</span><button id="home-button" class="text-button" type="button">Home</button></div>
+        <div class="eyebrow overview-title"><span>Valley map</span><span><button id="inspect-button" class="text-button" type="button" disabled>Inspect</button> <button id="home-button" class="text-button" type="button">Home</button></span></div>
         <canvas id="minimap" width="250" height="142" aria-label="Click to move camera"></canvas>
         <div class="map-footer"><span id="toll-state">Two crossings · one ford</span><div><button id="minus" type="button" aria-label="Zoom out">−</button><button id="plus" type="button" aria-label="Zoom in">+</button></div></div>
       </section>
@@ -56,7 +56,15 @@
       <form method="dialog" class="dialog-head"><div><div class="eyebrow">Feud &amp; Forge</div><h2>Match</h2></div><button type="submit" aria-label="Close">×</button></form>
       <div class="dialog-section">
         <p>Play a skirmish against the computer, or invite a friend to a browser-hosted duel.</p>
-        <div class="button-row"><button type="button" id="solo-button">New solo game</button><button type="button" id="host-button" class="primary">Host a duel</button></div>
+        <div class="button-row"><button type="button" id="solo-button">New solo game</button><button type="button" id="leave-button" hidden>Leave room</button></div>
+        <div class="lobby-box">
+          <div class="lobby-heading"><h3>Live rooms</h3><button id="refresh-rooms" type="button">Refresh</button></div>
+          <p id="directory-status" class="muted" role="status">Looking for rooms…</p>
+          <ul id="room-list" class="room-list"></ul>
+        </div>
+        <label for="host-name">Room name</label>
+        <div class="field-row"><input id="host-name" maxlength="34" value="Neckar skirmish"><button type="button" id="host-button" class="primary">Host a duel</button></div>
+        <label class="listing-option"><input id="public-room" type="checkbox" checked> Show in the public room list</label>
         <div id="invite-panel" hidden>
           <label for="invite-link">Send this invitation</label>
           <div class="field-row"><input id="invite-link" readonly><button id="copy-button" type="button">Copy</button></div>
@@ -72,6 +80,7 @@
         <input type="file" accept=".json,application/json" id="replay-file" hidden>
         <p>Replays contain tick-stamped orders from both sides.</p>
       </div>
+      <a class="text-button license-link" href="./FeudForge.fmu" download>Download FMI 3 game model</a>
       <a class="text-button license-link" href="./licenses/NOTICE.txt" target="_blank" rel="noopener">Licenses and notices</a>
     </dialog>
 
@@ -87,12 +96,13 @@
         <dt>Right-click</dt><dd>Move, attack a visible enemy, or gather at a resource site.</dd>
         <dt>Shift + click</dt><dd>Toggle a unit in the selection.</dd>
         <dt>Arrow keys / middle drag</dt><dd>Pan the view.</dd>
-        <dt>Q / E · scroll</dt><dd>Rotate and zoom the view.</dd>
+        <dt>Q / E · scroll</dt><dd>Rotate and smoothly zoom from the battlefield to ground level.</dd>
+        <dt>I · Inspect</dt><dd>Move in close and follow one selected company.</dd>
         <dt>A · F · S</dt><dd>Attack-move · change formation · halt.</dd>
         <dt>1–9 / Ctrl + 1–9</dt><dd>Recall or assign a control group.</dd>
         <dt>Space</dt><dd>Center the camera on your keep.</dd>
       </dl>
-      <p class="help-foot">On touch screens, drag to pan. Select troops and use the order buttons before tapping a destination.</p>
+      <p class="help-foot">On touch screens, drag to pan and pinch to zoom. Select troops and use the order buttons before tapping a destination.</p>
     </dialog>
 
     <dialog id="result-dialog" class="dialog result">

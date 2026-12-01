@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 import './style.css';
 import { Battlefield, heraldry } from './battlefield.js';
+import { loadArt } from './art.js';
 import { cleanOrder, createSimulation, decodeView, orders, pieces, readReplay, statuses, worldConfig } from './simulation.js';
-import { openRoom, roomCode, validRoom } from './room.js';
+import { guestTicket, openRoom, roomCode, validRoom } from './room.js';
+import { openDirectory, roomName } from './directory.js';
 
 const $ = id => document.getElementById(id);
 const canvas = $('battlefield');
@@ -30,9 +32,16 @@ let peer;
 let lastContact = 0;
 let matchStart = false;
 let lastSend = 0;
+let nextReconnect = 0;
 let waitingForSend = false;
 let replaySent = false;
 let guestReplay;
+let directory;
+let announced = '';
+let claim;
+let lastAccepted = 0;
+let nextOrder = 0;
+const awaiting = new Map();
 let replay;
 let paused = false;
 let winnerPresented = false;
@@ -41,6 +50,7 @@ let techSignature = '';
 let noticeTimer;
 let pointer;
 let lastAnimation = 0;
+let lastMapDraw = 0;
 let lastTick = performance.now();
 let statusCode = 0;
 let statusTick = 0;
@@ -90,7 +100,12 @@ function issue(kind, units, details = {}) {
   }
   const command = cleanOrder({ kind, units, ...details }, side);
   if (!command) return;
-  if (mode === 'guest') room.send({ type: 'order', command }, peer);
+  if (mode === 'guest') {
+    if (awaiting.size >= 16) { notify('Waiting for the host to accept orders.'); return; }
+    const data = { type: 'order', command, sequence: ++nextOrder };
+    awaiting.set(data.sequence, data);
+    void room.send(data, peer);
+  }
   else if (queues[side].length < 16) queues[side].push(command);
   lastOrderTick = view.tick + 1;
 }
@@ -215,6 +230,7 @@ function refreshCommands() {
   const group = belongs();
   const unit = group.length === 1 ? group[0] : null;
   const info = unit && pieces[unit.kind];
+  $('inspect-button').disabled = !info?.mobile;
   $('selection-title').textContent = mode === 'replay' && !group.length ? 'Replay' : !group.length ?
     'No selection' : group.length === 1 ? info.name : `${group.length} companies`;
   $('selection-detail').textContent = unit ? [
@@ -332,7 +348,16 @@ function selectArmy() {
 function selectHome() {
   const keep = view.units.find(u => u.owner === side && u.kind === 1);
   const offset = canvas.clientWidth < 620 ? 7 : 23;
-  if (keep) field.centerOn(keep.x + (side === 1 ? offset : -offset), keep.z);
+  if (keep) {
+    field.centerOn(keep.x + (side === 1 ? offset : -offset), keep.z);
+    field.targetZoom = 1;
+  }
+}
+
+function inspectSelection() {
+  const selection = belongs();
+  if (selection.length === 1 && pieces[selection[0].kind].mobile) field.inspect(selection[0].id);
+  else notify('Select one company to inspect.');
 }
 
 function changeFormation() {
@@ -344,7 +369,7 @@ function changeFormation() {
 function drawMap() {
   const scaleX = map.width / config.width;
   const scaleY = map.height / config.depth;
-  const position = field.center;
+  const position = field.focus;
   ctx.fillStyle = '#536449';
   ctx.fillRect(0, 0, map.width, map.height);
   ctx.fillStyle = '#2c5050';
@@ -369,7 +394,7 @@ function drawMap() {
   ctx.strokeRect(position.x * scaleX - w / 2, position.z * scaleY - h / 2, w, h);
 }
 
-function worldLabel(key, className, name, x, z, height, strength) {
+function worldLabel(key, className, name, x, z, height, strength, unitId) {
   let label = labels.get(key);
   if (!label) {
     label = document.createElement('div');
@@ -378,12 +403,12 @@ function worldLabel(key, className, name, x, z, height, strength) {
     $('labels').append(label);
     labels.set(key, label);
   }
-  label.firstChild.textContent = name;
-  const point = field.screenPoint(x, z, height);
-  label.hidden = !point.visible || point.y < 72 || point.y > canvas.clientHeight - 72;
-  label.style.left = `${point.x}px`;
-  label.style.top = `${point.y}px`;
-  if (strength !== undefined) {
+  if (label.firstChild.textContent !== name) label.firstChild.textContent = name;
+  const point = field.screenPoint(x, z, height, unitId);
+  label.hidden = !point.visible || point.y < 72 || point.y > field.height - 72;
+  if (!label.hidden) label.style.transform = `translate3d(${point.x}px,${point.y}px,0) translate(-50%,-50%)`;
+  if (strength !== undefined && label.dataset.strength !== String(strength)) {
+    label.dataset.strength = strength;
     let meter = label.querySelector('.meter');
     if (!meter) {
       meter = document.createElement('span');
@@ -405,12 +430,12 @@ function drawLabels() {
       entries.add(key);
       const name = u.action === 6 ? 'Routing' : u.kind === 1 ? `${bannerNames[u.owner]} keep` : pieces[u.kind].name;
       const label = worldLabel(key, u.owner === side ? '' : 'enemy', name, u.x, u.z,
-        u.kind === 1 ? 7.65 : pieces[u.kind].mobile ? 2.25 : 4.4, u.hp / config.health[u.kind]);
+        u.kind === 1 ? 7.65 : pieces[u.kind].mobile ? 2.25 : 4.4, u.hp / config.health[u.kind], u.id);
       label.classList.toggle('enemy', u.owner !== side);
     }
   }
   for (const n of view.nodes) {
-    if (n.stock === 0 || Math.hypot(n.x - field.center.x, n.z - field.center.z) > 41) continue;
+    if (n.stock === 0 || Math.hypot(n.x - field.focus.x, n.z - field.focus.z) > 41) continue;
     const key = `node-${n.id}`;
     entries.add(key);
     worldLabel(key, 'resource', n.type === 'timber' ? 'Timber stand' : 'Hamlet dues', n.x, n.z, 2.7);
@@ -433,7 +458,8 @@ function selectAt(point) {
   let match;
   for (const u of view.units) {
     const mobile = pieces[u.kind].mobile;
-    const pos = field.screenPoint(u.x, u.z, mobile ? 0.85 : 1.8);
+    const pos = field.screenPoint(u.x, u.z, mobile ? 0.85 : 1.8, u.id);
+    if (!pos.visible) continue;
     const distance = Math.hypot(pos.x - point.x, pos.y - point.y);
     const radius = mobile ? 14 : u.kind === 1 ? 54 : 26;
     if (distance <= radius && distance < best) { best = distance; match = u; }
@@ -481,6 +507,20 @@ function orderAt(point, explicit) {
 }
 
 function registerControls() {
+  const touches = new Map();
+  let pinchDistance = 0;
+  function zoomBetweenTouches() {
+    const [first, second] = touches.values();
+    const distance = Math.hypot(first.x - second.x, first.y - second.y);
+    if (pinchDistance > 0 && distance > 0) field.zoomBy(distance / pinchDistance, {
+      x: (first.x + second.x) / 2, y: (first.y + second.y) / 2,
+    });
+    pinchDistance = distance;
+  }
+  function releaseTouch(event) {
+    touches.delete(event.pointerId);
+    if (touches.size < 2) pinchDistance = 0;
+  }
   canvas.addEventListener('contextmenu', event => {
     event.preventDefault();
     if (targetMode) clearTarget();
@@ -488,17 +528,34 @@ function registerControls() {
   });
   canvas.addEventListener('wheel', event => {
     event.preventDefault();
-    field.zoomBy(Math.exp(-0.001 * event.deltaY));
+    const distance = event.deltaY * (event.deltaMode === 1 ? 18 : event.deltaMode === 2 ? 160 : 1);
+    field.zoomBy(Math.exp(-0.00165 * Math.max(-540, Math.min(540, distance))), coordinates(event));
   }, { passive: false });
   canvas.addEventListener('pointerdown', event => {
     if (event.button > 1) return;
     const point = coordinates(event);
     canvas.setPointerCapture(event.pointerId);
+    if (event.pointerType === 'touch') {
+      touches.set(event.pointerId, point);
+      if (touches.size >= 2) {
+        pointer = null;
+        $('selection-box').hidden = true;
+        if (touches.size === 2) zoomBetweenTouches();
+        return;
+      }
+    }
     pointer = { id: event.pointerId, start: point, at: point, pan: event.button === 1,
       shift: event.shiftKey, touch: event.pointerType === 'touch' };
   });
   canvas.addEventListener('pointermove', event => {
     const point = coordinates(event);
+    if (touches.has(event.pointerId)) {
+      touches.set(event.pointerId, point);
+      if (touches.size >= 2) {
+        zoomBetweenTouches();
+        return;
+      }
+    }
     aim = field.locate(point.x, point.y);
     if (targetMode?.kind === orders.build) field.preview(targetMode.product, side, aim);
     if (!pointer || event.pointerId !== pointer.id) return;
@@ -516,8 +573,13 @@ function registerControls() {
     }
     pointer.at = point;
   });
-  canvas.addEventListener('pointercancel', () => { pointer = null; $('selection-box').hidden = true; });
+  canvas.addEventListener('pointercancel', event => {
+    releaseTouch(event);
+    pointer = null;
+    $('selection-box').hidden = true;
+  });
   canvas.addEventListener('pointerup', event => {
+    releaseTouch(event);
     if (!pointer || event.pointerId !== pointer.id) return;
     const { start, pan, shift } = pointer;
     pointer = null;
@@ -528,7 +590,7 @@ function registerControls() {
     if (Math.hypot(point.x - start.x, point.y - start.y) > 6) {
       const ids = view.units.filter(u => {
         if (u.owner !== side || !pieces[u.kind].mobile) return false;
-        const pos = field.screenPoint(u.x, u.z, 1);
+        const pos = field.screenPoint(u.x, u.z, 1, u.id);
         return pos.x >= Math.min(start.x, point.x) && pos.x <= Math.max(start.x, point.x) &&
           pos.y >= Math.min(start.y, point.y) && pos.y <= Math.max(start.y, point.y);
       }).map(u => u.id);
@@ -557,6 +619,7 @@ function registerControls() {
     if (event.key === 'Escape') clearTarget();
     if (event.code === 'KeyA') setTarget(orders.advance);
     if (event.code === 'KeyF') changeFormation();
+    if (event.code === 'KeyI') inspectSelection();
     if (event.code === 'KeyS') issue(orders.halt, belongs().map(unit => unit.id));
     if (/^[1-9]$/.test(event.key)) {
       event.preventDefault();
@@ -577,18 +640,23 @@ function registerControls() {
     field.centerOn((event.clientX - bounds.left) / bounds.width * config.width, (event.clientY - bounds.top) / bounds.height * config.depth);
   });
   $('home-button').onclick = selectHome;
+  $('inspect-button').onclick = inspectSelection;
   $('minus').onclick = () => field.zoomBy(0.83);
   $('plus').onclick = () => field.zoomBy(1.2);
-  $('menu-button').onclick = () => open(dialog);
+  $('menu-button').onclick = openMatchMenu;
   $('controls-button').onclick = () => open($('help-dialog'));
   $('tech-button').onclick = () => { open($('tech-dialog')); updateResearch(); };
   $('solo-button').onclick = startSolo;
   $('host-button').onclick = () => startNetwork(true, roomCode());
-  $('result-menu').onclick = () => open(dialog);
+  $('result-menu').onclick = openMatchMenu;
+  $('leave-button').onclick = startSolo;
+  $('refresh-rooms').onclick = () => ensureDirectory().refresh();
+  $('public-room').onchange = announceHost;
+  $('host-name').onchange = announceHost;
   $('join-form').onsubmit = event => {
     event.preventDefault();
-    const input = $('join-link').value.trim().toLowerCase();
-    let roomId = input;
+    const input = $('join-link').value.trim();
+    let roomId = input.toLowerCase();
     try { roomId = new URL(input).searchParams.get('room'); } catch { /* a room code */ }
     if (validRoom(roomId)) startNetwork(false, roomId);
     else $('room-status').textContent = 'Enter a valid Feud & Forge invitation or room code.';
@@ -608,6 +676,57 @@ function registerControls() {
   $('replay-file').onchange = loadReplay;
 }
 
+function updateRoomList(rows, connected) {
+  const containing = $('room-list');
+  const shown = rows.filter(row => row.id !== code && !row.removed);
+  const signature = JSON.stringify(shown.map(row => [row.id, row.name, row.open, row.engine]));
+  if (containing.dataset.signature !== signature) {
+    containing.dataset.signature = signature;
+    containing.replaceChildren(...shown.map(row => {
+      const element = document.createElement('li');
+      const name = document.createElement('strong');
+      const info = document.createElement('small');
+      name.textContent = row.name;
+      const compatible = row.engine === simulation.engine;
+      info.textContent = !compatible ? 'Different build' : row.open ? '1 / 2 · Open' : '2 / 2 · Reserved';
+      element.append(name, info, makeButton('Join', () => startNetwork(false, row.id),
+        { disabled: !compatible || !row.open, title: `Join ${row.name}` }));
+      return element;
+    }));
+  }
+  $('directory-status').textContent = shown.length ? `${shown.length} room${shown.length === 1 ? '' : 's'} found` :
+    connected ? 'No rooms listed. Host a duel or use an invitation.' :
+      'Connecting to public relays. Invitation links also work between tabs.';
+}
+
+function ensureDirectory() {
+  if (!directory) directory = openDirectory(updateRoomList);
+  return directory;
+}
+
+function openMatchMenu() {
+  ensureDirectory().refresh();
+  open(dialog);
+}
+
+function announceHost() {
+  const publicHost = mode === 'host' && code && $('public-room').checked && !view.winner;
+  const row = publicHost && { id: code, name: roomName($('host-name').value) || 'Neckar skirmish',
+    engine: simulation.engine, open: !claim };
+  const next = JSON.stringify(row);
+  if (next === announced) return;
+  announced = next;
+  if (row) ensureDirectory().setHost(row);
+  else directory?.setHost(null);
+}
+
+function shareLocation(id) {
+  const url = new URL(location.href);
+  if (id) url.searchParams.set('room', id);
+  else url.searchParams.delete('room');
+  history.replaceState(null, '', url);
+}
+
 function closeRoom() {
   if (room && peer) void room.send({ type: 'leave' }, peer);
   room?.close();
@@ -620,7 +739,14 @@ function closeRoom() {
   lastSend = 0;
   replaySent = false;
   guestReplay = null;
+  claim = null;
+  lastAccepted = 0;
+  nextOrder = 0;
+  awaiting.clear();
+  announced = '';
+  directory?.setHost(null);
   $('invite-panel').hidden = true;
+  $('leave-button').hidden = true;
   $('room-status').textContent = '';
 }
 
@@ -628,6 +754,7 @@ function resetMatch(nextMode, nextSide) {
   closeRoom();
   mode = nextMode;
   side = nextSide;
+  if (mode !== 'guest') shareLocation(null);
   statusCode = 0;
   statusTick = 0;
   lastOrderTick = 0;
@@ -686,53 +813,83 @@ function fullView(which) {
   return decodeView(simulation.state, which, !!simulation.state[1]);
 }
 
+function acknowledge(sequence) {
+  if (!Number.isSafeInteger(sequence) || sequence < 0) return;
+  nextOrder = Math.max(nextOrder, sequence);
+  for (const pending of awaiting.keys()) if (pending <= sequence) awaiting.delete(pending);
+}
+
 function receive(data, from) {
+  if (!room) return;
   if (mode === 'host') {
-    if (data.type === 'hello' && (!peer || peer === from)) {
-      const first = !peer;
+    if (data.type === 'hello') {
+      if (!validRoom(data.claim)) return;
+      if (data.engine !== simulation.engine) {
+        void room.send({ type: 'denied', reason: 'This room is running a different game build.' }, from);
+        return;
+      }
+      if (claim && claim !== data.claim) {
+        void room.send({ type: 'denied', reason: 'This room already has a challenger.' }, from);
+        return;
+      }
+      const first = !claim;
+      const recovered = !first && (peer !== from || performance.now() - lastContact > 4500);
+      claim = data.claim;
       peer = from;
       lastContact = performance.now();
       matchStart = true;
       $('room-status').textContent = 'Challenger connected.';
-      if (first) {
+      if (first || recovered) {
         lastTick = performance.now();
-        highlightJoined();
+        if (first) highlightJoined();
+        else notify('Challenger reconnected.');
       }
-      void room.send({ type: 'welcome', view: fullView(2) }, peer);
+      void room.send({ type: 'welcome', view: fullView(2), ack: lastAccepted }, peer);
+      announceHost();
       return;
     }
     if (from !== peer) return;
     lastContact = performance.now();
-    if (data.type === 'order') {
+    if (data.type === 'order' && data.sequence === lastAccepted + 1) {
       const command = cleanOrder(data.command, 2);
-      if (command && queues[2].length < 16 && !view.winner) queues[2].push(command);
+      if (command && queues[2].length < 16 && !view.winner) {
+        queues[2].push(command);
+        lastAccepted = data.sequence;
+      }
     } else if (data.type === 'leave') {
       lastContact = -Infinity;
-      notify('The challenger left. The match is paused.');
+      notify('The challenger left. The match is paused for reconnection.');
     }
   } else if (mode === 'guest') {
+    if (data.type === 'denied' && !peer && typeof data.reason === 'string') {
+      $('room-status').textContent = data.reason.slice(0, 140);
+      return;
+    }
     if (data.type === 'welcome' && (!peer || peer === from) && data.view?.side === 2) {
       const first = !peer;
       peer = from;
       lastContact = performance.now();
       matchStart = true;
+      acknowledge(data.ack);
       if (first) {
         updateView(data.view);
         selectHome();
         selectKeep();
         highlightJoined();
       }
+      for (const pending of awaiting.values()) void room.send(pending, peer);
     }
     if (from !== peer) return;
     lastContact = performance.now();
     if ((data.type === 'snapshot' || data.type === 'welcome') && data.view?.side === 2 && data.view.tick >= view.tick) {
+      acknowledge(data.ack);
       updateView(data.view);
     } else if (data.type === 'replay' && view.winner) {
       try {
         readReplay(data.replay, simulation.engine);
         guestReplay = data.replay;
         $('result-save').disabled = false;
-      } catch { /* stale replay */ }
+      } catch { /* Different replay version. */ }
     } else if (data.type === 'leave') {
       lastContact = -Infinity;
       notify('The host left the match.');
@@ -749,11 +906,16 @@ function highlightJoined() {
 function startNetwork(host, roomId) {
   resetMatch(host ? 'host' : 'guest', host ? 1 : 2);
   code = roomId;
+  if (!host) {
+    claim = guestTicket(code);
+    shareLocation(code);
+  }
   simulation.reset(false);
   updateView(decodeView(simulation.state, side));
   selectHome();
   selectKeep();
   open(dialog);
+  $('leave-button').hidden = false;
   $('room-status').textContent = host ? 'Waiting for a challenger.' : 'Finding the host…';
   if (host) {
     const invitation = new URL(location.href);
@@ -764,15 +926,24 @@ function startNetwork(host, roomId) {
   }
   room = openRoom(code, receive, () => {
     if (!matchStart) $('room-status').textContent = 'Searching for a peer. Keep both match tabs open.';
-  });
-  if (!host) void room.send({ type: 'hello' });
+  }, host ? undefined : () => { if (room) void sendHello(); });
+  nextReconnect = performance.now() + 15000;
+  if (!host) void sendHello();
+  else announceHost();
+}
+
+function sendHello() {
+  return room.send({ type: 'hello', claim, engine: simulation.engine });
 }
 
 function heartbeat(now) {
   if (!room || now - lastSend < 1800) return;
   lastSend = now;
   if (mode === 'guest') {
-    void room.send({ type: peer && now - lastContact < 4600 ? 'ping' : 'hello' }, peer);
+    if (peer && now - lastContact < 4600) {
+      void room.send({ type: 'ping' }, peer);
+      for (const pending of awaiting.values()) void room.send(pending, peer);
+    } else void sendHello();
   } else if (peer) {
     void room.send({ type: 'ping' }, peer);
   }
@@ -781,12 +952,18 @@ function heartbeat(now) {
     $('match-mode').textContent = 'Connection lost';
     refreshCommands();
   }
+  if (now >= nextReconnect && now - lastContact > 8500 && (mode === 'guest' || matchStart)) {
+    nextReconnect = now + (mode === 'guest' ? 18000 : 13500);
+    void room.reconnect();
+  }
 }
 
 function runMatch(now) {
-  if (now - lastTick < config.seconds * 1000) return;
-  const count = Math.min(4, Math.floor((now - lastTick) / (config.seconds * 1000)));
-  lastTick += count * config.seconds * 1000;
+  const interval = config.seconds * 1000;
+  if (now - lastTick < interval) return;
+  lastTick = Math.max(lastTick, now - 4 * interval);
+  const count = Math.floor((now - lastTick) / interval);
+  lastTick += count * interval;
   if (mode === 'guest' || mode === 'host' && !canOrder() && !view.winner || (mode === 'solo' && view.winner)) return;
   if (mode === 'replay') {
     if (paused || simulation.state[0] >= replay.end || simulation.state[1]) return;
@@ -807,9 +984,10 @@ function runMatch(now) {
     waitingForSend = true;
     const opponent = peer;
     const finished = !!view.winner;
-    connection.send({ type: 'snapshot', view: fullView(2) }, opponent).then(() => {
+    connection.send({ type: 'snapshot', view: fullView(2), ack: lastAccepted }, opponent).then(() => {
       if (finished && connection === room && !replaySent) {
         replaySent = true;
+        announceHost();
         return connection.send({ type: 'replay', replay: simulation.replay() }, opponent);
       }
     }).finally(() => { if (connection === room) waitingForSend = false; });
@@ -824,32 +1002,45 @@ function animate(now) {
   if (held.has('ArrowRight')) field.pan(pace, 0);
   if (held.has('ArrowUp')) field.pan(0, pace);
   if (held.has('ArrowDown')) field.pan(0, -pace);
-  if (held.has('KeyQ')) field.heading -= delta * 1.45;
-  if (held.has('KeyE')) field.heading += delta * 1.45;
-  heartbeat(now);
-  runMatch(now);
+  if (held.has('KeyQ')) field.rotate(-delta * 1.45);
+  if (held.has('KeyE')) field.rotate(delta * 1.45);
   field.frame(now);
   drawLabels();
-  drawMap();
+  if (now - lastMapDraw >= 42) {
+    drawMap();
+    lastMapDraw = now;
+  }
   requestAnimationFrame(animate);
 }
 
 async function boot() {
-  const result = await fetch(`${import.meta.env.BASE_URL}world.wasm`);
-  if (!result.ok) throw new Error('Could not load the game engine.');
-  simulation = await createSimulation(await result.arrayBuffer());
+  const engine = fetch(`${import.meta.env.BASE_URL}world.wasm`).then(result => {
+    if (!result.ok) throw new Error('Could not load the game engine.');
+    return result.arrayBuffer();
+  }).then(createSimulation);
+  const [model, art] = await Promise.all([engine, loadArt()]);
+  simulation = model;
   simulation.reset(true);
-  config = worldConfig(simulation.state);
+  config = { ...worldConfig(simulation.state), terrain: simulation.terrain };
   view = decodeView(simulation.state, side);
-  field = new Battlefield(canvas, config, view);
+  field = new Battlefield(canvas, config, view, art);
   field.selected = selected;
   updateView(view);
   selectHome();
   registerControls();
   const invitation = settings.get('room');
   if (validRoom(invitation)) startNetwork(false, invitation);
+  lastTick = lastAnimation = performance.now();
+  setInterval(() => {
+    const now = performance.now();
+    heartbeat(now);
+    runMatch(now);
+  }, 32);
   $('loading').hidden = true;
-  window.addEventListener('pagehide', () => { if (room && peer) void room.send({ type: 'leave' }, peer); });
+  window.addEventListener('pagehide', () => {
+    if (room && peer) void room.send({ type: 'leave' }, peer);
+    directory?.close();
+  });
   requestAnimationFrame(animate);
 }
 

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import * as T from 'three';
 import { pieces } from './simulation.js';
+import { layerMaterial, mergeStatic } from './art.js';
 
 export const heraldry = { 1: '#66bac6', 2: '#db775e' };
 const metal = material('#8e9a94', 0.74);
@@ -12,6 +13,7 @@ const stone = material('#a59876');
 const darkStone = material('#726f5c');
 const foundation = material('#84735a');
 const horse = material('#6e4b39');
+const pupil = material('#302a27');
 const highlight = new T.MeshBasicMaterial({ color: '#f1d49a', transparent: true, opacity: 0.83, side: T.DoubleSide, depthWrite: false });
 const team = [null, material(heraldry[1]), material(heraldry[2])];
 const roofs = [null, material('#315e64'), material('#9d5840')];
@@ -86,13 +88,19 @@ function cottage(parent, faction, x, z, w = 4, d = 3.8, h = 2.5) {
   box(parent, darkWood, x + w * 0.18, 0.66, z + d / 2 + 0.042, 0.70, 1.28, 0.10);
 }
 
-function soldier(parent, faction, x, z, kind) {
+function soldier(parent, faction, x, z, kind, art, animated) {
   const figure = new T.Group();
   figure.position.set(x, 0, z);
   parent.add(figure);
   const lancers = kind === 11;
-  const elevation = lancers ? 1.02 : 0;
-  if (lancers) {
+  const horseActor = lancers && art.actor('horse', 1.8);
+  const elevation = lancers ? 1.23 : 0;
+  const troop = kind !== 2 && art.actor('knight', lancers ? 1.35 : 1.77, heraldry[faction]);
+  if (horseActor) {
+    horseActor.group.rotation.y = Math.PI;
+    figure.add(horseActor.group);
+    animated.push(horseActor);
+  } else if (lancers) {
     box(figure, horse, 0, 0.92, -0.05, 0.64, 0.53, 1.44);
     box(figure, horse, 0, 1.31, 0.66, 0.35, 0.63, 0.44).rotation.x = 0.37;
     box(figure, darkWood, 0, 1.55, 0.85, 0.39, 0.29, 0.42);
@@ -101,12 +109,23 @@ function soldier(parent, faction, x, z, kind) {
     }
     box(figure, team[faction], 0, 0.86, -0.24, 0.70, 0.40, 0.84);
   }
-  for (const side of [-1, 1]) {
-    box(figure, darkWood, side * 0.13, 0.26 + elevation, 0, 0.17, 0.51, 0.19);
+  if (troop) {
+    troop.group.position.y = elevation;
+    figure.add(troop.group);
+    animated.push(troop);
+  } else {
+    for (const side of [-1, 1]) {
+      box(figure, darkWood, side * 0.13, 0.26 + elevation, 0, 0.17, 0.51, 0.19);
+    }
+    box(figure, team[faction], 0, 0.79 + elevation, 0, 0.52, 0.64, 0.36);
+    cylinder(figure, skin, 0, 1.22 + elevation, 0, 0.34, 0.3);
+    for (const side of [-1, 1]) {
+      box(figure, pupil, side * 0.066, 1.254 + elevation, 0.153, 0.033, 0.027, 0.025);
+    }
+    box(figure, skin, 0, 1.20 + elevation, 0.18, 0.058, 0.057, 0.063);
+    box(figure, pupil, 0, 1.16 + elevation, 0.174, 0.072, 0.016, 0.011);
+    cone(figure, kind === 2 ? canvas : metal, 0, 1.49 + elevation, 0, 0.43, 0.36);
   }
-  box(figure, team[faction], 0, 0.79 + elevation, 0, 0.52, 0.64, 0.36);
-  cylinder(figure, skin, 0, 1.22 + elevation, 0, 0.34, 0.3);
-  cone(figure, kind === 2 ? canvas : metal, 0, 1.49 + elevation, 0, 0.43, 0.36);
   if (kind === 3 || lancers) {
     box(figure, wood, 0.33, 1.06 + elevation, 0.26, 0.07, 1.96, 0.07).rotation.x = lancers ? 1.17 : 0.24;
     const shield = cylinder(figure, darkWood, -0.25, 0.83 + elevation, 0.24, 0.55, 0.14, 0.68);
@@ -121,8 +140,15 @@ function soldier(parent, faction, x, z, kind) {
   }
 }
 
-function modelFor(kind, faction) {
+function modelFor(kind, faction, art, animated = []) {
   const group = new T.Group();
+  function place(name, width, x = 0, y = 0, z = 0) {
+    const model = art.structure(name, width);
+    if (!model) return false;
+    model.position.set(x, y, z);
+    group.add(model);
+    return true;
+  }
   if (kind === 1) {
     box(group, foundation, 0, 0.22, 0, 8.9, 0.45, 7.3);
     box(group, stone, 0, 0.9, 2.9, 7.5, 1.5, 0.52);
@@ -131,11 +157,13 @@ function modelFor(kind, faction) {
     for (const x of [-3.15, -2.48, -1.81, 1.81, 2.48, 3.15]) {
       box(group, stone, x, 1.8, 2.9, 0.37, 0.41, 0.47);
     }
-    cottage(group, faction, 0.8, -0.6, 4.6, 3.7, 2.8);
-    tower(group, faction, -2.46, -1.81, 5.8, 2.65);
+    if (!place('manor', 5.2, 0.8, 0, -0.6)) cottage(group, faction, 0.8, -0.6, 4.6, 3.7, 2.8);
+    if (!place('keep-tower', 3.2, -2.46, 0, -1.81)) tower(group, faction, -2.46, -1.81, 5.8, 2.65);
+    banner(group, team[faction], -1.6, 4.6, -1.55, true);
     box(group, darkWood, 0, 1.09, 3.2, 1.25, 1.62, 0.15);
   } else if (kind === 7) {
-    tower(group, faction, 0, 0, 5.3, 2.6);
+    if (place('watchtower', 4.5)) banner(group, team[faction], 0.8, 1.5, 0.85);
+    else tower(group, faction, 0, 0, 5.3, 2.6);
   } else if (kind === 9) {
     for (const x of [-0.96, 0.96]) for (const z of [-1.0, 1.0]) {
       cylinder(group, darkWood, x, 0.41, z, 0.83, 0.19).rotation.z = Math.PI / 2;
@@ -149,18 +177,21 @@ function modelFor(kind, faction) {
     cylinder(group, metal, 0, 1.12, 2.22, 0.42, 0.34).rotation.x = Math.PI / 2;
   } else if (pieces[kind].mobile) {
     if (kind === 2) {
-      soldier(group, faction, -0.34, 0.17, kind);
-      soldier(group, faction, 0.43, -0.22, kind);
+      soldier(group, faction, -0.34, 0.17, kind, art, animated);
+      soldier(group, faction, 0.43, -0.22, kind, art, animated);
     } else if (kind === 11) {
-      soldier(group, faction, -0.61, -0.23, kind);
-      soldier(group, faction, 0.60, 0.26, kind);
+      soldier(group, faction, -0.61, -0.23, kind, art, animated);
+      soldier(group, faction, 0.60, 0.26, kind, art, animated);
     } else {
-      soldier(group, faction, -0.54, -0.19, kind);
-      soldier(group, faction, 0.51, -0.19, kind);
-      soldier(group, faction, 0, 0.51, kind);
+      soldier(group, faction, -0.54, -0.19, kind, art, animated);
+      soldier(group, faction, 0.51, -0.19, kind, art, animated);
+      soldier(group, faction, 0, 0.51, kind, art, animated);
     }
   } else {
-    cottage(group, faction, 0, 0, kind === 8 || kind === 10 ? 5.3 : 4.5, 3.4, kind === 6 ? 3.0 : 2.45);
+    const type = { 5: 'muster', 6: 'manor', 8: 'siege-yard', 10: 'stable' }[kind];
+    if (!place(type, kind === 8 || kind === 10 ? 5.4 : 4.6)) {
+      cottage(group, faction, 0, 0, 4.5, 3.4, kind === 6 ? 3.0 : 2.45);
+    }
     banner(group, team[faction], -2.5, 0.2, 1.8);
     if (kind === 5) {
       for (const x of [1.9, 2.5, 3.1]) box(group, wood, x, 0.76, 2.1, 0.12, 1.48, 0.13);
@@ -175,11 +206,17 @@ function modelFor(kind, faction) {
 }
 
 function heightAt(x, z, config) {
-  const bank = Math.max(0, Math.max(config.riverLeft - x, x - config.riverRight));
-  const swell = Math.min(bank / 9, 1);
-  const hills = 0.51 * Math.sin(x * 0.098 + z * 0.074) + 0.46 * Math.cos(z * 0.115 - x * 0.1);
-  const bankRise = (Math.max(0, 1 - z / 19) + Math.max(0, (z - 58) / 22)) * 1.7;
-  return Math.max(0, swell * (0.65 + hills + bankRise));
+  if (!config.terrain) return 0;
+  const u = Math.max(0, Math.min(29.99999, x / 4));
+  const v = Math.max(0, Math.min(19.99999, z / 4));
+  const i = Math.floor(u);
+  const j = Math.floor(v);
+  const base = j * 31 + i;
+  const y = T.MathUtils.lerp(
+    T.MathUtils.lerp(config.terrain[base], config.terrain[base + 1], u - i),
+    T.MathUtils.lerp(config.terrain[base + 31], config.terrain[base + 32], u - i), v - j);
+  const border = Math.max(0, -x, x - config.width, -z, z - config.depth);
+  return y + Math.min(border / 7, 1) * (1 + 0.75 * Math.sin(x * 0.11 - z * 0.18));
 }
 
 function terrain(config) {
@@ -188,10 +225,11 @@ function terrain(config) {
   geometry.rotateX(-Math.PI / 2);
   geometry.translate(width / 2, 0, depth / 2);
   const positions = geometry.attributes.position;
+  const uv = geometry.attributes.uv;
+  const paths = [];
   const colors = [];
-  const dark = new T.Color('#455d3c');
-  const light = new T.Color('#8f9a5a');
-  const path = new T.Color('#9d906a');
+  const dark = new T.Color('#a1a887');
+  const light = new T.Color('#d9d7ae');
   const sand = new T.Color('#87784f');
   const river = new T.Color('#243d36');
   const rgb = new T.Color();
@@ -199,39 +237,45 @@ function terrain(config) {
     const x = positions.getX(i);
     const z = positions.getZ(i);
     const water = x > config.riverLeft && x < config.riverRight;
+    uv.setXY(i, x / 9.5, -z / 9.5);
     const bank = Math.min(Math.abs(x - config.riverLeft), Math.abs(x - config.riverRight));
     positions.setY(i, water ? -0.54 : heightAt(x, z, config));
     const variation = 0.54 + 0.17 * Math.sin(x * 0.38 + z * 0.14) + 0.15 * Math.cos(z * 0.41 - x * 0.2) + 0.07 * Math.sin(x * 3.01 + z * 2.64);
     rgb.copy(dark).lerp(light, variation);
     const crossing = Math.min(...config.crossings.map(value => Math.abs(z - value - Math.sin(x / 8) * 1.5)));
     const route = Math.abs(x - (x < 60 ? 18 : 102) - Math.sin(z / 8) * 2);
-    if (crossing < 2.1 || route < 1.65) rgb.lerp(path, 0.64 * (1 - Math.min(crossing / 3.1, route / 3.1)));
-    if (bank < 2.6) rgb.lerp(sand, Math.max(0, 0.8 - bank / 4));
+    const trail = Math.max(Math.max(0, 1 - Math.min(crossing,route)/2.25), Math.max(0,0.85-bank/3.15));
+    paths.push(water ? 0 : trail);
+    if (bank < 2.6) rgb.lerp(sand, Math.max(0, 0.55 - bank / 5));
     if (water) rgb.copy(river);
     colors.push(rgb.r, rgb.g, rgb.b);
   }
   geometry.setAttribute('color', new T.Float32BufferAttribute(colors, 3));
+  geometry.setAttribute('surfacePath', new T.Float32BufferAttribute(paths, 1));
   geometry.computeVertexNormals();
   return geometry;
 }
 
-function riverMesh(config) {
+function riverMesh(config, fogMask) {
   const riverMaterial = new T.ShaderMaterial({
-    uniforms: { time: { value: 0 } },
-    vertexShader: `varying vec2 riverUv;
+    uniforms: { time: { value: 0 }, visibilityMask: { value: fogMask }, fieldSize: { value: new T.Vector2(config.width, config.depth) } },
+    vertexShader: `varying vec2 riverUv, groundUv;
+      uniform vec2 fieldSize;
       void main() {
         riverUv = uv;
+        groundUv = (modelMatrix*vec4(position,1.)).xz / fieldSize;
+        groundUv.y = 1. - groundUv.y;
         gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
       }`,
     fragmentShader: `uniform float time;
-      varying vec2 riverUv;
+      uniform sampler2D visibilityMask; varying vec2 riverUv, groundUv;
       void main() {
         float line = sin(riverUv.y*265. + 2.*sin(riverUv.x*15. + riverUv.y*35.) - time*1.25);
         float ripples = .38 + .22*sin(riverUv.y*39. + riverUv.x*6. + time*.61);
         float shallow = (1. - smoothstep(.05, .22, min(riverUv.x,1.-riverUv.x)));
         vec3 c = mix(vec3(.14,.33,.34), vec3(.35,.47,.36), max(shallow*.72,ripples*.72));
         c += vec3(.095,.12,.10)*pow(max(0.,line),9.);
-        gl_FragColor = vec4(c,1.);
+        gl_FragColor = vec4(c * (1. - texture2D(visibilityMask,groundUv).a*.26),1.);
       }`,
   });
   const mesh = new T.Mesh(new T.PlaneGeometry(config.riverRight - config.riverLeft - 0.24, config.depth + 30), riverMaterial);
@@ -265,19 +309,89 @@ function seededRandom() {
   return () => ((state = (Math.imul(1664525, state) + 1013904223) >>> 0) / 4294967296);
 }
 
-function landscape(scene, config, nodes) {
-  const land = new T.Mesh(terrain(config), new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.97 }));
+function horizon(scene, config) {
+  const sky = new T.Mesh(new T.SphereGeometry(210, 24, 16), new T.ShaderMaterial({
+    side: T.BackSide, depthWrite: false,
+    vertexShader: `varying vec3 skyRay;
+      void main() {
+        vec4 world = modelMatrix * vec4(position, 1.);
+        skyRay = world.xyz - cameraPosition;
+        gl_Position = projectionMatrix * viewMatrix * world;
+      }`,
+    fragmentShader: `varying vec3 skyRay;
+      void main() {
+        vec3 ray = normalize(skyRay);
+        float height = smoothstep(-.10, .85, ray.y);
+        vec3 color = mix(vec3(.72,.73,.71), vec3(.38,.53,.64), height);
+        float cloud = sin(ray.x*10.+cos(ray.z*16.))*cos(ray.z*13. + ray.y*18.);
+        color = mix(color, vec3(.81,.81,.78), smoothstep(.12,.94,cloud)*smoothstep(-.025,.15,ray.y)*.36);
+        gl_FragColor = vec4(color,1.);
+      }`,
+  }));
+  sky.position.set(config.width / 2, 0, config.depth / 2);
+  sky.renderOrder = 10;
+  scene.add(sky);
+
+  const backdrop = new T.PlaneGeometry(375, 360, 64, 64);
+  backdrop.rotateX(-Math.PI / 2);
+  backdrop.translate(config.width / 2, 0, config.depth / 2);
+  const points = backdrop.attributes.position;
+  for (let i = 0; i < points.count; i++) {
+    const x = points.getX(i) - config.width / 2;
+    const z = points.getZ(i) - config.depth / 2;
+    const outskirts = T.MathUtils.smoothstep(Math.hypot(x * .78, z), 72, 141);
+    const heights = Math.sin(x * .04 + z * .025) * 11 + Math.sin(z * .067 - x * .085) * 6 + 11;
+    points.setY(i, -4.4 + outskirts * heights);
+  }
+  backdrop.computeVertexNormals();
+  scene.add(new T.Mesh(backdrop, material('#5e6a50')));
+}
+
+function landscape(scene, config, nodes, art, fogMask) {
+  horizon(scene, config);
+  const earth = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.97 });
+  layerMaterial(earth, art.pack.meadow, 0.54);
+  earth.onBeforeCompile = shader => {
+    shader.uniforms.visibilityMask = { value: fogMask };
+    shader.uniforms.fieldSize = { value: new T.Vector2(config.width, config.depth) };
+    shader.vertexShader = 'attribute float surfacePath; varying float vSurfacePath; varying vec2 visibilityUv; uniform vec2 fieldSize;\n' +
+      shader.vertexShader.replace('#include <begin_vertex>',
+        '#include <begin_vertex>\nvSurfacePath = surfacePath; visibilityUv = vec2(position.x/fieldSize.x, 1.-position.z/fieldSize.y);');
+    shader.fragmentShader = 'uniform sampler2D visibilityMask; varying vec2 visibilityUv; varying float vSurfacePath;\n' +
+      shader.fragmentShader.replace('#include <opaque_fragment>',
+        'outgoingLight *= 1. - texture2D(visibilityMask, visibilityUv).a*.3;\n#include <opaque_fragment>');
+    if (!art.pack.meadow || !art.pack.trail) return;
+    shader.uniforms.trailColor = { value: art.pack.trail.color };
+    shader.uniforms.trailNormal = { value: art.pack.trail.normal };
+    shader.uniforms.trailRough = { value: art.pack.trail.rough };
+    shader.fragmentShader = 'uniform sampler2D trailColor,trailNormal,trailRough;\n' +
+      shader.fragmentShader.replace('#include <map_fragment>', T.ShaderChunk.map_fragment.replace('diffuseColor *= sampledDiffuseColor;',
+        'diffuseColor *= mix(sampledDiffuseColor,texture2D(trailColor,vMapUv*1.8),vSurfacePath);'))
+        .replace('#include <normal_fragment_maps>', T.ShaderChunk.normal_fragment_maps.replace(
+          'texture2D( normalMap, vNormalMapUv ).xyz',
+          'mix(texture2D(normalMap,vNormalMapUv),texture2D(trailNormal,vNormalMapUv*1.8),vSurfacePath).xyz'))
+        .replace('#include <roughnessmap_fragment>', T.ShaderChunk.roughnessmap_fragment.replace(
+          'texelRoughness.g;', 'mix(texelRoughness.g, texture2D(trailRough,vRoughnessMapUv*1.8).g, vSurfacePath);'));
+  };
+  const land = new T.Mesh(terrain(config), earth);
   land.receiveShadow = true;
   scene.add(land);
-  const water = riverMesh(config);
+  const water = riverMesh(config, fogMask);
   scene.add(water);
-  config.crossings.forEach((z, index) => fordOrBridge(scene, config, z, index === 1));
+  const crossings = new T.Group();
+  config.crossings.forEach((z, index) => fordOrBridge(crossings, config, z, index === 1));
+  for (const { geometry, material } of mergeStatic(crossings)) {
+    const mesh = new T.Mesh(geometry, material);
+    mesh.castShadow = mesh.receiveShadow = true;
+    scene.add(mesh);
+  }
   const rng = seededRandom();
   const pines = [material('#34533a'), material('#445e3c'), material('#526644'), material('#556844')];
   const trunks = new T.InstancedMesh(cylinderGeometry, wood, 280);
   const crowns = pines.map(mat => new T.InstancedMesh(coneGeometry, mat, 560));
   const matrix = new T.Object3D();
   const totals = [0, 0, 0, 0];
+  const deciduous = [[], []];
   let trunkCount = 0;
   for (let i = 0; i < 540 && trunkCount < 270; i++) {
     const x = rng() * 138 - 9;
@@ -286,7 +400,11 @@ function landscape(scene, config, nodes) {
     const edge = z < 9 || z > 70 || x < 4 || x > 116;
     if ((!atTimber && !edge) || Math.abs(x - 60) < 9 || Math.abs(z - 40) < 2) continue;
     const y = heightAt(x, z, config);
-    const size = 1.6 + rng() * 2.8;
+    const size = 2.7 + rng() * 3.7;
+    if (i % 3 !== 0) {
+      deciduous[i % 4 === 0 ? 1 : 0].push([x,y,z,size,rng()*Math.PI*2]);
+      continue;
+    }
     matrix.position.set(x, y + size * 0.29, z);
     matrix.scale.set(0.26, size * 0.64, 0.26);
     matrix.updateMatrix();
@@ -304,6 +422,10 @@ function landscape(scene, config, nodes) {
   trunks.castShadow = true;
   scene.add(trunks);
   crowns.forEach((mesh, i) => { mesh.count = totals[i]; mesh.castShadow = true; scene.add(mesh); });
+  for (const [index, name] of ['birch', 'autumn-birch'].entries()) {
+    const stand = art.vegetation(name, deciduous[index]);
+    if (stand) scene.add(stand);
+  }
   const gravel = material('#9a9979');
   const rocks = new T.InstancedMesh(sphereGeometry, gravel, 120);
   let rockCount = 0;
@@ -330,9 +452,12 @@ function landscape(scene, config, nodes) {
         const x = i * 0.8 - 1.6;
         box(group, mud, x, 0.12, -1.4, 0.7, 0.25, 3.1);
       }
-      box(group, wood, 0, 0.74, 0.30, 2.25, 1.46, 1.72);
-      roof(group, material('#786244'), 0, 1.46, 0.30, 2.7, 0.76, 2.14);
-      box(group, canvas, 0.82, 0.9, 1.18, 0.44, 0.54, 0.06);
+      const cottage = art.structure('hamlet', 3.1);
+      if (cottage) group.add(cottage);
+      else {
+        box(group, wood, 0, 0.74, 0.30, 2.25, 1.46, 1.72);
+        roof(group, material('#786244'), 0, 1.46, 0.30, 2.7, 0.76, 2.14);
+      }
     } else {
       for (let i = 0; i < 5; i++) {
         cylinder(group, wood, i % 3 * 0.47 - 0.5, 0.24 + Math.floor(i / 3) * 0.36, -0.1, 0.35, 2.6).rotation.x = Math.PI / 2;
@@ -344,74 +469,111 @@ function landscape(scene, config, nodes) {
 }
 
 function fogOfWar(config) {
-  const uniform = Array.from({ length: 24 }, () => new T.Vector3(-1000, -1000, 0));
-  const geometry = terrain(config);
-  const positions = geometry.attributes.position;
-  for (let i = 0; i < positions.count; i++) {
-    positions.setY(i, Math.max(-0.11, positions.getY(i)) + 0.04);
-  }
-  const fog = new T.Mesh(geometry, new T.ShaderMaterial({
-    transparent: true, depthWrite: false, uniforms: { sight: { value: uniform } },
-    vertexShader: `varying vec2 ground;
-      void main() { ground=position.xz; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
-    fragmentShader: `uniform vec3 sight[24]; varying vec2 ground;
-      void main() {
-        float shade=1.;
-        for(int i=0;i<24;i++){
-          float r=sight[i].z;
-          shade=min(shade,smoothstep(r-1.4,r+1.9,length(ground-sight[i].xy)));
-        }
-        gl_FragColor=vec4(.035,.065,.055,shade*.37);
-      }`,
-  }));
-  fog.renderOrder = 5;
-  return { fog, uniform };
+  const mask = document.createElement('canvas');
+  mask.width = 192;
+  mask.height = 128;
+  const context = mask.getContext('2d');
+  const texture = new T.CanvasTexture(mask);
+  return { texture, update(units, side, allVisible) {
+    context.clearRect(0, 0, mask.width, mask.height);
+    texture.needsUpdate = true;
+    if (allVisible) return;
+    context.globalCompositeOperation = 'source-over';
+    context.fillStyle = 'black';
+    context.fillRect(0, 0, mask.width, mask.height);
+    context.globalCompositeOperation = 'destination-out';
+    const sx = mask.width / config.width;
+    const sz = mask.height / config.depth;
+    for (const unit of units) {
+      if (unit.owner !== side || unit.construction) continue;
+      const x = unit.x * sx;
+      const z = unit.z * sz;
+      const radius = config.vision[unit.kind];
+      const fade = context.createRadialGradient(x, z, Math.max(0, radius - 1.9) * sx, x, z, (radius + 1.9) * sx);
+      fade.addColorStop(0, 'black');
+      fade.addColorStop(1, 'transparent');
+      context.fillStyle = fade;
+      context.fillRect(x - (radius + 2) * sx, z - (radius + 2) * sz, 2 * (radius + 2) * sx, 2 * (radius + 2) * sz);
+    }
+  } };
+}
+
+function contactMaterial() {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 48;
+  const context = canvas.getContext('2d');
+  const shade = context.createRadialGradient(24, 24, 1, 24, 24, 24);
+  shade.addColorStop(0, 'rgba(30,24,19,.52)');
+  shade.addColorStop(0.65, 'rgba(30,24,19,.27)');
+  shade.addColorStop(1, 'rgba(30,24,19,0)');
+  context.fillStyle = shade;
+  context.fillRect(0, 0, 48, 48);
+  return new T.MeshBasicMaterial({ map: new T.CanvasTexture(canvas), transparent: true, depthWrite: false });
+}
+
+const contactGeometry = new T.PlaneGeometry(2.4, 2.4).rotateX(-Math.PI / 2);
+
+function damp(current, target, velocity, frequency, dt) {
+  const offset = current - target;
+  const transient = (velocity + frequency * offset) * dt;
+  const decay = Math.exp(-frequency * dt);
+  return [target + (offset + transient) * decay, (velocity - frequency * transient) * decay];
 }
 
 export class Battlefield {
-  constructor(canvas, config, initial) {
+  constructor(canvas, config, initial, art) {
     this.canvas = canvas;
     this.config = config;
+    this.art = art;
+    this.prefabs = new Map();
+    this.contact = contactMaterial();
+    this.selectionMaterial = highlight.clone();
     this.renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.65));
+    const gl = this.renderer.getContext();
+    const identity = gl.getExtension('WEBGL_debug_renderer_info');
+    const software = identity && /swiftshader|llvmpipe|software/i.test(gl.getParameter(identity.UNMASKED_RENDERER_WEBGL));
+    this.renderer.setPixelRatio(software ? 0.75 : Math.min(devicePixelRatio, 1.5));
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = T.PCFShadowMap;
+    this.renderer.shadowMap.type = software ? T.BasicShadowMap : T.PCFShadowMap;
+    this.renderer.shadowMap.autoUpdate = false;
+    this.renderer.shadowMap.needsUpdate = true;
     this.renderer.toneMapping = T.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.16;
+    this.renderer.toneMappingExposure = 1.12;
     this.scene = new T.Scene();
-    this.scene.background = new T.Color('#252e27');
-    this.scene.fog = new T.Fog('#525f49', 135, 245);
-    this.camera = new T.OrthographicCamera();
-    this.camera.near = 0.1;
-    this.camera.far = 270;
+    this.scene.background = new T.Color('#a6adb1');
+    this.scene.fog = new T.FogExp2('#a6adb1', 0.0056);
+    this.camera = new T.PerspectiveCamera(45, 1, 0.09, 280);
     this.center = new T.Vector3(41, 0, 43);
-    this.heading = -0.38;
-    this.zoom = 1;
-    this.scene.add(new T.HemisphereLight('#ffefcc', '#5a654c', 2.45));
-    const sun = new T.DirectionalLight('#ffe6b5', 3.25);
+    this.focus = this.center.clone();
+    this.focusVelocity = new T.Vector3();
+    this.cameraPoint = new T.Vector3();
+    this.pickPoint = new T.Vector3();
+    this.heading = this.targetHeading = -0.38;
+    this.angularVelocity = 0;
+    this.targetZoom = this.zoom = 1;
+    this.logZoom = this.zoomVelocity = 0;
+    this.scene.add(new T.HemisphereLight('#eef1e7', '#535549', 2.3));
+    const sun = new T.DirectionalLight('#ffe1ad', 2.9);
     sun.position.set(14, 78, 68);
     sun.target.position.set(63, 0, 38);
     sun.castShadow = true;
     Object.assign(sun.shadow.camera, { left: -92, right: 92, top: 80, bottom: -80, far: 168 });
-    sun.shadow.mapSize.set(2048, 2048);
+    sun.shadow.mapSize.set(1536, 1536);
     sun.shadow.bias = -0.00033;
     sun.shadow.normalBias = 0.14;
     this.scene.add(sun, sun.target);
-    this.water = landscape(this.scene, config, initial.nodes);
-    const { fog, uniform } = fogOfWar(config);
-    this.fog = fog;
-    this.sight = uniform;
-    this.scene.add(fog);
+    for (const surface of [stone, darkStone, foundation]) layerMaterial(surface, art.pack.sandstone, 0.28);
+    for (const surface of [wood, darkWood]) layerMaterial(surface, art.pack.oak, 0.32);
+    this.fog = fogOfWar(config);
+    this.water = landscape(this.scene, config, initial.nodes, art, this.fog.texture);
     this.units = new Map();
     this.selected = new Set();
     this.ray = new T.Raycaster();
-    this.ground = new T.Plane(new T.Vector3(0, 1, 0), 0);
     this.pointer = new T.Vector2();
     this.clock = performance.now();
     this.marker = part(this.scene, selectionGeometry, highlight, 0, 0, 0, 1.5, 1, 1.5);
     this.marker.visible = false;
     this.marker.castShadow = false;
-    this.ghost = null;
     this.resize = new ResizeObserver(() => this.resizeScene());
     this.resize.observe(canvas);
     this.resizeScene();
@@ -421,24 +583,41 @@ export class Battlefield {
   resizeScene() {
     const { width, height } = this.canvas.getBoundingClientRect();
     if (!width || !height) return;
-    const aspect = width / height;
-    const extent = Math.max(32, 42 / Math.max(1, aspect * 0.85)) / this.zoom;
-    this.camera.left = -extent * aspect;
-    this.camera.right = extent * aspect;
-    this.camera.top = extent;
-    this.camera.bottom = -extent;
+    this.width = width;
+    this.height = height;
+    this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(width, height, false);
   }
 
   centerOn(x, z) {
-    this.center.x = T.MathUtils.clamp(x, 7, this.config.width - 7);
-    this.center.z = T.MathUtils.clamp(z, 6, this.config.depth - 6);
+    this.follow = null;
+    this.center.x = T.MathUtils.clamp(x, 3, this.config.width - 3);
+    this.center.z = T.MathUtils.clamp(z, 3, this.config.depth - 3);
   }
 
-  zoomBy(amount) {
-    this.zoom = T.MathUtils.clamp(this.zoom * amount, 0.65, 2.5);
-    this.resizeScene();
+  zoomBy(amount, pointer) {
+    const next = T.MathUtils.clamp(this.targetZoom * amount, 0.62, 16);
+    if (pointer && next > this.targetZoom) {
+      const ground = this.locate(pointer.x, pointer.y);
+      if (ground) {
+        const weight = (1 - this.targetZoom / next) * 0.86;
+        this.centerOn(T.MathUtils.lerp(this.center.x, ground.x, weight), T.MathUtils.lerp(this.center.z, ground.z, weight));
+      }
+    }
+    this.targetZoom = next;
+  }
+
+  inspect(id) {
+    const entity = this.units.get(id);
+    if (!entity) return;
+    this.follow = id;
+    this.targetHeading = entity.facing + 0.22;
+    this.targetZoom = 15;
+  }
+
+  rotate(radians) {
+    this.targetHeading += radians;
   }
 
   pan(right, forward) {
@@ -446,23 +625,34 @@ export class Battlefield {
       this.center.z - Math.sin(this.heading) * right - Math.cos(this.heading) * forward);
   }
 
-  screenPoint(x, z, elevation = 0) {
-    const point = new T.Vector3(x, heightAt(x, z, this.config) + elevation, z).project(this.camera);
-    const width = this.canvas.clientWidth;
-    const height = this.canvas.clientHeight;
-    return { x: (point.x + 1) * width / 2, y: (1 - point.y) * height / 2, visible: Math.abs(point.x) <= 1 && Math.abs(point.y) <= 1 };
+  screenPoint(x, z, elevation = 0, unitId) {
+    const position = this.units.get(unitId)?.root.position;
+    const point = this.cameraPoint.set(position?.x ?? x, (position?.y ?? heightAt(x, z, this.config)) + elevation, position?.z ?? z).project(this.camera);
+    return { x: (point.x + 1) * this.width / 2, y: (1 - point.y) * this.height / 2,
+      visible: Math.abs(point.x) <= 1 && Math.abs(point.y) <= 1 && Math.abs(point.z) <= 1 };
   }
 
   locate(x, y) {
-    this.pointer.set(x / this.canvas.clientWidth * 2 - 1, 1 - y / this.canvas.clientHeight * 2);
+    this.pointer.set(x / this.width * 2 - 1, 1 - y / this.height * 2);
     this.ray.setFromCamera(this.pointer, this.camera);
-    const result = this.ray.ray.intersectPlane(this.ground, new T.Vector3());
-    if (!result) return null;
-    this.ground.constant = -heightAt(result.x, result.z, this.config);
-    this.ray.ray.intersectPlane(this.ground, result);
-    this.ground.constant = 0;
-    if (result.x < 0 || result.x > this.config.width || result.z < 0 || result.z > this.config.depth) return null;
-    return { x: result.x, z: result.z };
+    const { ray } = this.ray;
+    if (ray.direction.y >= 0.025) return null;
+    for (let far = 1; far <= 260; far += 2) {
+      ray.at(far, this.pickPoint);
+      const p = this.pickPoint;
+      if (p.y > heightAt(p.x, p.z, this.config)) continue;
+      let near = far - 2;
+      for (let i = 0; i < 7; i++) {
+        const mid = (near + far) / 2;
+        ray.at(mid, p);
+        if (p.y > heightAt(p.x, p.z, this.config)) near = mid;
+        else far = mid;
+      }
+      ray.at(far, p);
+      if (p.x < 0 || p.x > this.config.width || p.z < 0 || p.z > this.config.depth) return null;
+      return { x: p.x, z: p.z };
+    }
+    return null;
   }
 
   mark(x, z) {
@@ -474,78 +664,172 @@ export class Battlefield {
   preview(kind, faction, point) {
     if (this.ghost && (!point || kind !== this.ghost.userData.kind)) {
       this.scene.remove(this.ghost);
+      this.ghostMaterial.dispose();
       this.ghost = null;
     }
     if (!kind || !point) return;
     if (!this.ghost) {
-      this.ghost = modelFor(kind, faction);
+      this.ghost = this.staticModel(kind, faction);
       this.ghost.userData.kind = kind;
-      this.ghost.traverse(object => {
-        if (object.isMesh) {
-          object.material = new T.MeshBasicMaterial({ color: '#e1c279', wireframe: true, transparent: true, opacity: 0.5 });
-          object.castShadow = false;
-        }
-      });
+      this.ghostMaterial = new T.MeshBasicMaterial({ color: '#e1c279', wireframe: true, transparent: true, opacity: 0.5 });
+      for (const mesh of this.ghost.children) {
+        mesh.material = this.ghostMaterial;
+        mesh.castShadow = false;
+      }
       this.scene.add(this.ghost);
     }
     this.ghost.position.set(point.x, heightAt(point.x, point.z, this.config) + 0.09, point.z);
   }
 
+  staticModel(kind, faction) {
+    const key = `${kind}-${faction}`;
+    if (!this.prefabs.has(key)) this.prefabs.set(key, mergeStatic(modelFor(kind, faction, this.art)));
+    const group = new T.Group();
+    for (const { geometry, material } of this.prefabs.get(key)) {
+      const mesh = new T.Mesh(geometry, material);
+      mesh.castShadow = mesh.receiveShadow = true;
+      group.add(mesh);
+    }
+    return group;
+  }
+
+  removeEntity(id, entity) {
+    if (!pieces[entity.unit.kind].mobile) this.renderer.shadowMap.needsUpdate = true;
+    this.scene.remove(entity.root);
+    if (entity.ring.geometry !== selectionGeometry) entity.ring.geometry.dispose();
+    for (const actor of entity.animated) {
+      actor.mixer.stopAllAction();
+      actor.mixer.uncacheRoot(actor.mixer.getRoot());
+      actor.group.traverse(object => { if (object.userData.actorTint) object.material.dispose(); });
+    }
+    this.units.delete(id);
+  }
+
   update(view, allVisible = false) {
     const active = new Set(view.units.map(u => u.id));
+    const now = performance.now();
+    const interval = T.MathUtils.clamp((view.tick - (this.tick ?? view.tick)) * this.config.seconds, 0.09, 0.32);
+    const newMatch = view.tick < (this.tick ?? view.tick);
+    this.tick = view.tick;
     for (const [id, entity] of this.units) {
-      if (!active.has(id)) {
-        this.scene.remove(entity.root);
-        this.units.delete(id);
-      }
+      if (newMatch || !active.has(id)) this.removeEntity(id, entity);
     }
-    let own = 0;
     for (const u of view.units) {
+      const mobile = pieces[u.kind].mobile;
       let entity = this.units.get(u.id);
       if (entity && (entity.unit.kind !== u.kind || entity.unit.owner !== u.owner)) {
-        this.scene.remove(entity.root);
-        this.units.delete(u.id);
+        this.removeEntity(u.id, entity);
         entity = null;
       }
       if (!entity) {
         const root = new T.Group();
-        const art = modelFor(u.kind, u.owner);
-        const ring = new T.Mesh(selectionGeometry, highlight);
-        ring.position.y = 0.10;
-        ring.scale.setScalar(u.kind === 1 ? 4.8 : pieces[u.kind].mobile ? 1.45 : 3.2);
+        const animated = [];
+        const art = mobile && u.kind !== 2 && u.kind !== 9 ?
+          modelFor(u.kind, u.owner, this.art, animated) : this.staticModel(u.kind, u.owner);
+        const ring = new T.Mesh(selectionGeometry, this.selectionMaterial);
+        ring.position.y = 0.11;
+        const radius = u.kind === 1 ? 4.8 : mobile ? 1.45 : 3.2;
+        ring.scale.set(radius, 1, radius);
         root.position.set(u.x, heightAt(u.x, u.z, this.config), u.z);
         root.add(art, ring);
+        if (mobile) {
+          art.traverse(object => { if (object.isMesh) object.castShadow = false; });
+          const contact = new T.Mesh(contactGeometry, this.contact);
+          contact.position.y = 0.075;
+          root.add(contact);
+        } else this.renderer.shadowMap.needsUpdate = true;
         this.scene.add(root);
-        entity = { root, art, ring, unit: u, facing: Math.atan2(u.fx, u.fz) };
+        const facing = mobile ? Math.atan2(u.fx, u.fz) : 0;
+        art.rotation.y = facing;
+        entity = { root, art, ring, animated, unit: u, from: root.position.clone(), since: now, interval, facing };
         this.units.set(u.id, entity);
-      } else {
-        if (pieces[u.kind].mobile) entity.facing = Math.atan2(u.fx, u.fz);
-        entity.unit = u;
       }
-      if (u.owner === view.side && !u.construction) this.sight[own++].set(u.x, u.z, this.config.vision[u.kind]);
-      entity.art.scale.y = u.construction ? 0.44 + 0.56 * u.hp / this.config.health[u.kind] : 1;
+      if (mobile) {
+        entity.from.copy(entity.root.position);
+        entity.since = now;
+        entity.interval = interval;
+        entity.facing = Math.atan2(u.fx, u.fz);
+        const moving = Math.hypot(u.x - entity.unit.x, u.z - entity.unit.z) > 0.008;
+        for (const actor of entity.animated) {
+          const next = moving ? 'move' : 'idle';
+          if (actor.mode === next || !actor.actions[next]) continue;
+          actor.actions[actor.mode]?.fadeOut(0.22);
+          actor.actions[next].reset().fadeIn(0.22).play();
+          actor.mode = next;
+        }
+      } else {
+        const height = u.construction ? 0.44 + 0.56 * u.hp / this.config.health[u.kind] : 1;
+        if (entity.art.scale.y !== height) {
+          entity.art.scale.y = height;
+          this.renderer.shadowMap.needsUpdate = true;
+        }
+      }
+      entity.unit = u;
     }
-    while (own < this.sight.length) this.sight[own++].set(-1000, -1000, 0);
-    this.fog.visible = !allVisible;
+    this.fog.update(view.units, view.side, allVisible);
   }
 
   frame(now) {
-    const dt = Math.min(0.1, (now - this.clock) / 1000);
+    const dt = T.MathUtils.clamp((now - this.clock) / 1000, 0, 0.1);
     this.clock = now;
-    this.camera.position.set(this.center.x + Math.sin(this.heading) * 63, 75, this.center.z + Math.cos(this.heading) * 63);
-    this.camera.lookAt(this.center);
-    this.camera.updateMatrixWorld();
+    const easing = 1 - Math.exp(-dt * 8);
+    const rotation = this.targetHeading - this.heading;
+    const heading = this.heading + Math.atan2(Math.sin(rotation), Math.cos(rotation));
+    [this.heading, this.angularVelocity] = damp(this.heading, heading, this.angularVelocity, 7, dt);
+    [this.logZoom, this.zoomVelocity] = damp(this.logZoom, Math.log(this.targetZoom), this.zoomVelocity, 9, dt);
+    this.zoom = Math.exp(this.logZoom);
     this.water.material.uniforms.time.value = now / 1000;
-    for (const [id, e] of this.units) {
-      const { unit, root, art } = e;
-      const smoothing = 1 - Math.exp(-dt * 15);
-      root.position.x = T.MathUtils.lerp(root.position.x, unit.x, smoothing);
-      root.position.z = T.MathUtils.lerp(root.position.z, unit.z, smoothing);
-      root.position.y = heightAt(root.position.x, root.position.z, this.config);
-      const before = art.rotation.y;
-      art.rotation.y += Math.atan2(Math.sin(e.facing - before), Math.cos(e.facing - before)) * smoothing;
-      e.ring.visible = this.selected.has(id);
+    for (const [id, entity] of this.units) {
+      const { unit, root, art, from } = entity;
+      if (pieces[unit.kind].mobile) {
+        const fraction = T.MathUtils.clamp((now - entity.since) / (entity.interval * 1000), 0, 1);
+        root.position.x = T.MathUtils.lerp(from.x, unit.x, fraction);
+        root.position.z = T.MathUtils.lerp(from.z, unit.z, fraction);
+        root.position.y = heightAt(root.position.x, root.position.z, this.config);
+        const angle = entity.facing - art.rotation.y;
+        art.rotation.y += Math.atan2(Math.sin(angle), Math.cos(angle)) * easing;
+        for (const { mixer } of entity.animated) mixer.update(dt);
+      }
+      const { ring } = entity;
+      ring.visible = this.selected.has(id);
+      if (ring.visible && (!entity.ringAt || entity.ringAt.distanceToSquared(root.position) > 0.012)) {
+        if (!entity.ringAt) {
+          ring.geometry = selectionGeometry.clone();
+          entity.ringAt = new T.Vector3();
+        }
+        entity.ringAt.copy(root.position);
+        const vertices = ring.geometry.attributes.position;
+        for (let i = 0; i < vertices.count; i++) {
+          const y = heightAt(root.position.x + vertices.getX(i) * ring.scale.x,
+            root.position.z + vertices.getZ(i) * ring.scale.z, this.config);
+          vertices.setY(i, y - root.position.y);
+        }
+        vertices.needsUpdate = true;
+        ring.geometry.computeBoundingSphere();
+      }
     }
+    const follow = this.units.get(this.follow)?.root.position;
+    if (follow) {
+      this.center.x = follow.x;
+      this.center.z = follow.z;
+    }
+    const close = T.MathUtils.smoothstep(Math.log(this.zoom), Math.log(1.1), Math.log(16));
+    this.selectionMaterial.opacity = T.MathUtils.lerp(0.83, 0.31, close);
+    this.center.y = heightAt(this.center.x, this.center.z, this.config) + close * 1.12;
+    for (const axis of ['x', 'y', 'z']) {
+      [this.focus[axis], this.focusVelocity[axis]] = damp(this.focus[axis], this.center[axis], this.focusVelocity[axis], 10, dt);
+    }
+    const angle = T.MathUtils.lerp(1.02, 0.23, close);
+    const distance = 92 / this.zoom;
+    const run = Math.cos(angle) * distance;
+    const x = this.focus.x + Math.sin(this.heading) * run;
+    const z = this.focus.z + Math.cos(this.heading) * run;
+    const ground = heightAt(x, z, this.config) + 0.8;
+    const goal = this.focus.y + Math.sin(angle) * distance;
+    const clearance = T.MathUtils.smoothstep(ground - goal, -0.52, 0.52);
+    this.camera.position.set(x, T.MathUtils.lerp(goal, Math.max(ground, goal), clearance), z);
+    this.camera.lookAt(this.focus);
+    this.camera.updateMatrixWorld();
     if (this.marker.visible && now > this.markUntil) this.marker.visible = false;
     this.renderer.render(this.scene, this.camera);
   }

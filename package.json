@@ -11,6 +11,7 @@
     "balance": "node scripts/balance.mjs"
   },
   "dependencies": {
+    "@noble/secp256k1": "3.2.0",
     "@trystero-p2p/nostr": "0.27.0",
     "three": "0.180.0"
   },

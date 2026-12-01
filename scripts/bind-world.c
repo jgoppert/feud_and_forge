@@ -3,32 +3,50 @@
 #include "bindings.h"
 
 static fmi3Instance world;
-static double current[WORLD_SIZE];
-static double commands[COMMAND_SIZE];
-static double next[WORLD_SIZE];
+static double clock_time;
+static double seed[WORLD_SIZE];
+static double orders[2 * ORDER_SIZE];
+static double board[WORLD_SIZE];
+static double terrain[TERRAIN_SIZE];
 
-int world_init(void) {
-    if (world != NULL) return 0;
-    world = fmi3InstantiateCoSimulation("Feud & Forge", MODEL_TOKEN, NULL,
-        false, false, false, false, NULL, 0, NULL, NULL, NULL);
-    if (world == NULL) return 1;
-    if (fmi3EnterInitializationMode(world, false, 0, 0, false, 0) != fmi3OK) return 2;
-    if (fmi3ExitInitializationMode(world) != fmi3OK) return 3;
-    return 0;
+static int set_values(fmi3ValueReference ref, const double *values, size_t size) {
+    return fmi3SetFloat64(world, &ref, 1, values, size) > fmi3Warning;
 }
 
-double *world_state(void) { return current; }
-double *world_commands(void) { return commands; }
-double *world_next(void) { return next; }
+static int get_values(fmi3ValueReference ref, double *values, size_t size) {
+    return fmi3GetFloat64(world, &ref, 1, values, size) > fmi3Warning;
+}
+
+double *world_seed(void) { return seed; }
+double *world_commands(void) { return orders; }
+double *world_state(void) { return board; }
+double *world_terrain(void) { return terrain; }
 int world_size(void) { return WORLD_SIZE; }
-int command_size(void) { return COMMAND_SIZE; }
+int command_size(void) { return 2 * ORDER_SIZE; }
+int terrain_size(void) { return TERRAIN_SIZE; }
 
 int world_step(void) {
-    const fmi3ValueReference state = STATE_REFERENCE;
-    const fmi3ValueReference orders = COMMAND_REFERENCE;
-    const fmi3ValueReference output = NEXT_REFERENCE;
-    if (fmi3SetFloat64(world, &state, 1, current, WORLD_SIZE) != fmi3OK) return 1;
-    if (fmi3SetFloat64(world, &orders, 1, commands, COMMAND_SIZE) != fmi3OK) return 2;
-    if (fmi3GetFloat64(world, &output, 1, next, WORLD_SIZE) != fmi3OK) return 3;
-    return 0;
+    if (!world) return 1;
+    if (set_values(WEST_REFERENCE, orders, ORDER_SIZE) ||
+        set_values(EAST_REFERENCE, orders + ORDER_SIZE, ORDER_SIZE)) return 2;
+    bool event = false, terminated = false, early = false;
+    double last = clock_time;
+    if (fmi3DoStep(world, clock_time, 0.125, true, &event, &terminated, &early, &last) > fmi3Warning ||
+        terminated || early) return 3;
+    clock_time = last;
+    return get_values(STATE_REFERENCE, board, WORLD_SIZE) ? 4 : 0;
+}
+
+int world_reset(double solo) {
+    if (world) fmi3FreeInstance(world);
+    world = fmi3InstantiateCoSimulation("Feud & Forge", MODEL_TOKEN, NULL,
+        false, false, false, false, NULL, 0, NULL, NULL, NULL);
+    if (!world) return 1;
+    if (fmi3EnterInitializationMode(world, false, 0, 0, false, 0) > fmi3Warning) return 2;
+    if (set_values(SEED_REFERENCE, seed, WORLD_SIZE) || set_values(SOLO_REFERENCE, &solo, 1)) return 3;
+    if (fmi3ExitInitializationMode(world) > fmi3Warning) return 4;
+    clock_time = 0;
+    memset(orders, 0, sizeof(orders));
+    if (world_step()) return 5;
+    return get_values(TERRAIN_REFERENCE, terrain, TERRAIN_SIZE) ? 6 : 0;
 }

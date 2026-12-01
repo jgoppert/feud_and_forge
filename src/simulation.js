@@ -5,7 +5,7 @@ const stride = 19;
 const slots = 2 * perSide;
 const commandStride = 30;
 const words = header + slots * stride;
-export const commandsSize = commandStride * 2 + 1;
+export const commandsSize = commandStride * 2;
 export const orders = Object.freeze({
   move: 1, gather: 2, attack: 3, advance: 4, train: 5, build: 6, halt: 7, research: 8, formation: 9,
 });
@@ -66,37 +66,45 @@ export async function createSimulation(bytes) {
   const { instance } = await WebAssembly.instantiate(bytes, { wasi_snapshot_preview1: wasi });
   const api = instance.exports;
   api._initialize();
-  const status = api.world_init();
-  if (status || api.world_size() !== words || api.command_size() !== commandsSize) {
-    throw new Error(`The Modelica world failed to initialize (${status})`);
+  if (api.world_size() !== words || api.command_size() !== commandsSize || api.terrain_size() !== 651) {
+    throw new Error('The FMI 3 model does not match the browser interface.');
   }
   const exchange = (pointer, size) => new Float64Array(api.memory.buffer, api[pointer](), size);
   let state = new Float64Array(words);
   let bot = false;
+  let terrain = new Float64Array(651);
   let log = [];
   function step(first = null, second = null) {
     const buffer = exchange('world_commands', commandsSize);
     buffer.fill(0);
     encode(buffer, first, 1);
     encode(buffer, second, 2);
-    buffer[commandsSize - 1] = bot ? 1 : 0;
-    exchange('world_state', words).set(state);
     const previousTick = state[0];
     const stepStatus = api.world_step();
     if (stepStatus) throw new Error(`The Modelica simulation failed at tick ${previousTick} (${stepStatus})`);
-    state = exchange('world_next', words).slice();
+    state = exchange('world_state', words).slice();
     if (first || second) log.push([previousTick, first, second]);
   }
   return {
-    reset(withBot) {
-      state.fill(0);
+    reset(withBot, checkpoint) {
+      const seed = exchange('world_seed', words);
+      seed.fill(0);
+      if (checkpoint) {
+        if (checkpoint.length !== words) throw new Error('Invalid FMI starting checkpoint.');
+        seed.set(checkpoint);
+      }
+      const status = api.world_reset(withBot ? 1 : 0);
+      if (status) throw new Error(`The FMI 3 game could not initialize (${status}).`);
       bot = withBot;
       log = [];
-      step();
+      state = exchange('world_state', words).slice();
+      terrain = exchange('world_terrain', 651).slice();
+      if (state[0] < 1) throw new Error('The FMI 3 game did not execute its initial tick.');
     },
     step,
     engine,
     get state() { return state; },
+    get terrain() { return terrain; },
     replay() { return { format: replayFormat, engine, bot, end: state[0], commands: log }; },
   };
 }

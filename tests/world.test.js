@@ -119,3 +119,23 @@ test('Identical production and movement mirror across both seats', async () => {
     assert.ok(Math.abs(one.z + two.z - 80) < 1e-7);
   }
 });
+
+test('Modelica terrain is symmetric and gives crossbows downhill reach', async () => {
+  const runner = await match();
+  const height = (x, z) => runner.terrain[z * 31 + x];
+  assert.ok(height(7, 10) > height(10, 10) + 2);
+  assert.equal(height(7, 10), height(23, 10));
+  const initial = runner.state;
+  const crossbows = 106 + 5 * 19;
+  const target = 106 + 29 * 19;
+  function strengthAfterShot(attackerX, targetX) {
+    const checkpoint = initial.slice();
+    checkpoint.set([4, 1, 100, attackerX, 41, attackerX, 41, 0, 0, 0], crossbows);
+    checkpoint.set([2, 2, 100, targetX, 41, targetX, 41, 0, 0, 0], target);
+    runner.reset(false, checkpoint);
+    runner.step();
+    return runner.state[target + 2];
+  }
+  assert.ok(strengthAfterShot(29, 42) < 84);
+  assert.equal(strengthAfterShot(42, 29), 100);
+});

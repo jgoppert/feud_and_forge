@@ -41,6 +41,8 @@ h1, h2 { font-family: Georgia, serif; font-weight: 500; }
 #labels { pointer-events: none; }
 .world-label {
   position: absolute;
+  top: 0;
+  left: 0;
   display: flex;
   align-items: center;
   gap: .33rem;
@@ -114,6 +116,7 @@ h1, h2 { font-family: Georgia, serif; font-weight: 500; }
 .text-button { background: none; border: none; color: var(--gold); padding: .15rem .22rem; min-height: 24px; font-size: .78rem; font-weight: 650; }
 .text-button:hover:not(:disabled) { background: #ffffff13; }
 .overview { width: 215px; padding: .55rem .64rem .36rem; }
+.overview-title > span:last-child { white-space: nowrap; }
 .overview-title, .map-footer { display: flex; justify-content: space-between; align-items: center; }
 #minimap { display: block; width: 100%; height: auto; margin: .35rem 0 .2rem; border: 1px solid #788363; background: #253527; border-radius: 3px; cursor: crosshair; }
 .map-footer { color: var(--muted); font-size: .72rem; }
@@ -192,7 +195,7 @@ h1, h2 { font-family: Georgia, serif; font-weight: 500; }
   .battle-caption p { margin-top: .14rem; font-size: .70rem; max-width: 133px; }
   .bottom-bar { display: block; }
   .overview { position: absolute; right: 0; bottom: calc(100% + 8px); width: 108px; padding: .18rem .30rem .25rem; }
-  .overview-title > span { display: none; }
+  .overview-title > span:first-child { display: none; }
   .overview-title { justify-content: right; }
   #minimap { margin: 0; }
   .map-footer { display: none; }
@@ -203,3 +206,15 @@ h1, h2 { font-family: Georgia, serif; font-weight: 500; }
   .command-footer { font-size: .69rem; }
   #notification { width: min(290px, 93vw); }
 }
+
+.lobby-box { padding: .6rem .68rem; border: 1px solid #59624f; border-radius: 6px; background: #19241a; }
+.lobby-heading { display: flex; align-items: center; justify-content: space-between; }
+.lobby-heading h3 { margin: 0; font-family: Georgia, serif; font-size: 1.1rem; font-weight: normal; color: #e3c592; }
+.lobby-heading button { min-height: 29px; padding: .18rem .5rem; font-size: .76rem; }
+.room-list { list-style: none; max-height: 155px; overflow: auto; margin: 0; padding: 0; }
+.room-list li { display: flex; gap: .4rem; align-items: center; padding: .34rem 0; }
+.room-list li + li { border-top: 1px solid #39483b; }
+.room-list strong { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .85rem; }
+.room-list small { color: var(--muted); font-size: .76rem; white-space: nowrap; }
+.room-list button { min-height: 30px; padding: .2rem .5rem; }
+.dialog label.listing-option { display: flex; align-items: center; gap: .35rem; }

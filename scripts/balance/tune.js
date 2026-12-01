@@ -46,7 +46,7 @@ export async function tune(destination) {
     await writeFile(model, candidateModel(source, adjustments));
     try {
       await run('bash', ['scripts/build-model.sh'], {
-        env: { ...process.env, MODEL_SOURCE: model, MODEL_BUILD_DIR: workspace, WASM_OUTPUT: binary },
+        env: { ...process.env, MODEL_SOURCE: model, MODEL_BUILD_DIR: workspace, WASM_OUTPUT: binary, FMI_OUTPUT: "" },
       });
     } catch (error) {
       throw new Error(`Could not build ${name}: ${error.stderr || error.message}`);

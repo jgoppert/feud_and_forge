@@ -1,12 +1,13 @@
 Feud & Forge
 
-The original Modelica model, browser application, and procedural game art
+The original Modelica model, browser application, and original game art
 are distributed under the Apache License, Version 2.0.
 The license is in Apache-2.0.txt.
 
 The browser distribution includes third-party components subject to
 their own licenses. Full license texts are included next to this notice.
 
+- Quaternius models and animations, CC0 1.0 Universal.
 - Three.js, MIT, Three.js Authors.
 - Trystero Core and Nostr, MIT, Dan Motzenbecker and contributors.
 - noble-secp256k1, MIT, Paul Miller.

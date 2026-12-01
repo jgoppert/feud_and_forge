@@ -93,9 +93,11 @@ async function fight(binary, scenario, aSeat) {
   }
   const bSeat = 3 - aSeat;
   const own = [scenario.a, scenario.b];
-  const aX = 27;
+  // A range mirror uses level ground so neither starting line owns the ridge.
+  const level = scenario.id === 'mirror_bows';
+  const aX = level ? 5 : 27;
   const bX = aX + scenario.gap;
-  const middle = 36;
+  const middle = level ? 19 : 36;
   const starts = [{ x: aX, z: middle }, { x: bX, z: middle }];
   for (const [i, seat] of [aSeat, bSeat].entries()) {
     const x = starts[i].x;
@@ -106,6 +108,7 @@ async function fight(binary, scenario, aSeat) {
         scenario.flank && i === 1 ? 1 : Math.sign(other - x), i === 0 && scenario.ranks ? 1 : 0);
     }
   }
+  sim.reset(false, sim.state.slice());
   const maxTicks = 290;
   const full = () => decodeView(sim.state, 1, true).units;
   let combatants = [[], []];

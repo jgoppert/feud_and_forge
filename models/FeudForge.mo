@@ -56,6 +56,65 @@ package FeudForge
     d := (x - tx)^2 + (z - tz)^2;
   end distance2;
 
+  function rise
+    input Real x;
+    input Real z;
+    input Real cx;
+    input Real cz;
+    input Real sx;
+    input Real sz;
+    input Real height;
+    output Real y;
+  algorithm
+    y := height * max(0, 1 - ((x - cx) / sx)^2 - ((z - cz) / sz)^2)^2;
+  end rise;
+
+  function groundHeight
+    input Real x;
+    input Real z;
+    output Real y;
+  algorithm
+    y := rise(x,z,30,41,19,17,6.6) + rise(width-x,depth-z,30,41,19,17,6.6)
+      + rise(x,z,45,13,12,12,8.5) + rise(width-x,depth-z,45,13,12,12,8.5)
+      + rise(x,z,43,64,12,15,5.5) + rise(width-x,depth-z,43,64,12,15,5.5)
+      + 0.52 * min(1, max(0, max(riverLeft-x,x-riverRight)) / 7);
+  end groundHeight;
+
+  function ridge
+    input Real x;
+    input Real z;
+    input Real y;
+    input Real tx;
+    input Real tz;
+    input Real ty;
+    output Boolean clear;
+  protected
+    Real t;
+  algorithm
+    clear := true;
+    for sampleIndex in 1:7 loop
+      t := sampleIndex / 8;
+      if groundHeight(x + (tx-x)*t, z + (tz-z)*t) > y + (ty-y)*t + 0.2 then
+        clear := false;
+      end if;
+    end for;
+  end ridge;
+
+  function eyeLevel
+    input Integer k;
+    output Real eye;
+  algorithm
+    eye := if k == 7 then 5.2 else if k == 1 then 4.2 else if k == 11 then 2.25 else 1.65;
+  end eyeLevel;
+
+  function terrainSamples
+    output Real samples[651];
+  algorithm
+    for i in 1:651 loop
+      samples[i] := groundHeight(4*mod(i-1,31),4*div(i-1,31));
+    end for;
+  end terrainSamples;
+
   function onBridge
     input Real z;
     output Boolean yes;
@@ -89,7 +148,10 @@ package FeudForge
         b := row((p - 1) * perSide + i);
         kind := integer(w[b + 1]);
         if kind > 0 and w[b + 3] > 0 and w[b + 11] == 0 then
-          yes := distance2(w[b + 4], w[b + 5], x, z) <= vision[kind]^2;
+          if distance2(w[b + 4], w[b + 5], x, z) <= vision[kind]^2 then
+            yes := ridge(w[b + 4], w[b + 5], groundHeight(w[b + 4],w[b + 5]) + eyeLevel(kind),
+              x, z, groundHeight(x,z) + 1.4);
+          end if;
         end if;
       end if;
     end for;
@@ -217,6 +279,7 @@ package FeudForge
     Real dx;
     Real dz;
     Real scale;
+    Real grade;
   algorithm
     u := unit;
     x := u[4];
@@ -257,7 +320,8 @@ package FeudForge
     dz := tz - z;
     distance := sqrt(dx * dx + dz * dz);
     if distance > 0.000001 then
-      scale := min(1, step / distance);
+      grade := (groundHeight(x + dx / distance * 1.35, z + dz / distance * 1.35) - groundHeight(x,z)) / 1.35;
+      scale := min(1, step * max(0.52, 1 - 0.66 * max(0,grade)) / distance);
       if walkable(x + dx * scale, z + dz * scale) then
         u[4] := x + dx * scale;
         u[5] := z + dz * scale;
@@ -603,6 +667,12 @@ package FeudForge
     Real carryLimit;
     Real support;
     Real loss;
+    Real highGround;
+    Real weaponReach;
+    Real shotFrom;
+    Real shotTo;
+    Integer targetKind;
+    Boolean lineOfFire;
   algorithm
     w := old;
     if old[1] == 0 then
@@ -733,7 +803,7 @@ package FeudForge
         if (k == 3 or k == 4 or k == 7 or k == 9 or k == 11) and u[11] == 0 and u[8] <> 6 then
           p := faction(i);
           target := 0;
-          best := min(vision[k], 12)^2;
+          best := (if k == 4 or k == 7 then vision[k] else min(vision[k], 12))^2;
           u[10] := max(0, u[10] - 1);
           if u[8] == 3 and u[9] >= 1 and u[9] <= slots then
             e := row(integer(u[9]));
@@ -756,8 +826,11 @@ package FeudForge
               if engagement[e + 1] > 0 and (k <> 9 or speed[integer(engagement[e + 1])] == 0) then
                 distance := distance2(u[4], u[5], engagement[e + 4], engagement[e + 5]);
                 if distance <= best then
-                  target := item;
-                  best := distance;
+                  if ridge(u[4],u[5],groundHeight(u[4],u[5]) + eyeLevel(k),
+                    engagement[e + 4],engagement[e + 5],groundHeight(engagement[e + 4],engagement[e + 5]) + 1.4) then
+                    target := item;
+                    best := distance;
+                  end if;
                 end if;
               end if;
             end for;
@@ -768,9 +841,24 @@ package FeudForge
             goalX := engagement[e + 4];
             goalZ := engagement[e + 5];
             distance := distance2(u[4], u[5], goalX, goalZ);
-            if distance <= reach[k]^2 then
+            targetKind := integer(engagement[e + 1]);
+            shotFrom := groundHeight(u[4],u[5]);
+            shotTo := groundHeight(goalX,goalZ);
+            highGround := shotFrom - shotTo;
+            weaponReach := reach[k];
+            lineOfFire := true;
+            if k == 4 or k == 7 then
+              weaponReach := reach[k] + min(3.5,max(-2.8,0.62 * highGround));
+              if distance <= weaponReach^2 then
+                lineOfFire := ridge(u[4],u[5],shotFrom + eyeLevel(k),goalX,goalZ,shotTo + eyeLevel(targetKind)*0.77);
+              end if;
+            end if;
+            if distance <= weaponReach^2 and lineOfFire then
               if u[10] == 0 then
                 amount := power[k] + (if k == 3 or k == 4 then 2 * w[53 + p] else 0);
+                if k == 4 or k == 7 then
+                  amount := amount * min(1.25,max(0.78,1 + 0.04 * highGround));
+                end if;
                 amount := amount *
                   (if k == 11 and engagement[e + 1] == 4 then 1.45 else
                    if k == 3 and engagement[e + 1] == 11 then 1.65 else
@@ -880,8 +968,16 @@ package FeudForge
   end advance;
 
   model World
-    input Real state[words];
-    input Real commands[2 * commandStride + 1];
-    output Real next[words] = advance(state, commands);
+    parameter Real soloRival = 0 "Enable the Modelica rival when above zero";
+    parameter Real seedState[words] = fill(0.0,words) "Optional starting checkpoint";
+    input Real westOrder[commandStride] "West command for the next tick";
+    input Real eastOrder[commandStride] "East command for the next tick";
+    discrete output Real state[words](each start = 0, each fixed = true);
+    output Real terrain[651] = terrainSamples() "Elevation at 4 m spacing, x varying first";
+  equation
+    when sample(0.125,0.125) then
+      state = if pre(state[1]) == 0 and seedState[1] > 0 then seedState
+        else advance(pre(state),cat(1,westOrder,eastOrder,{soloRival}));
+    end when;
   end World;
 end FeudForge;
