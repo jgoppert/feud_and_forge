@@ -1,0 +1,107 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#1b221b">
+  <link rel="icon" type="image/png" href="./favicon.png">
+  <meta name="description" content="Build a lordship and command medieval battles in the Neckar Valley around 1200. Play a browser strategy match solo or against a friend.">
+  <title>Feud &amp; Forge</title>
+</head>
+<body>
+  <div id="game">
+    <canvas id="battlefield" aria-label="Interactive 3D battlefield"></canvas>
+    <div id="labels" aria-hidden="true"></div>
+    <div id="selection-box" hidden></div>
+
+    <header class="top-bar">
+      <div class="brand"><span class="crest" aria-hidden="true">✦</span><div><h1>Feud <em>&amp;</em> Forge</h1><p>Neckar Valley · c. 1200</p></div></div>
+      <div class="resources" aria-label="Your resources">
+        <div><span class="resource-icon silver" aria-hidden="true">●</span><strong id="silver">155</strong><small>Silver</small></div>
+        <div><span class="resource-icon timber" aria-hidden="true">▰</span><strong id="timber">130</strong><small>Timber</small></div>
+        <div><span class="resource-icon muster" aria-hidden="true">◆</span><strong id="population">4/8</strong><small>Muster</small></div>
+      </div>
+      <div class="top-actions">
+        <span id="clock" class="clock">00:00</span>
+        <button id="tech-button" type="button">Tech tree</button>
+        <button id="menu-button" type="button">Match</button>
+      </div>
+    </header>
+
+    <section class="battle-caption panel" aria-label="Match objective">
+      <div class="faction"><span id="faction-swatch"></span><span id="faction-name">Westbank</span></div>
+      <h2>The Neckar crossing</h2>
+      <p>Build your lordship. Take the rival keep.</p>
+      <span id="match-mode">Solo skirmish</span>
+    </section>
+
+    <div id="notification" role="status" aria-live="polite"></div>
+    <div id="target-mode" hidden></div>
+
+    <footer class="bottom-bar">
+      <section class="panel command-panel" aria-label="Selection and orders">
+        <div class="command-heading"><div><div class="eyebrow">Command</div><h2 id="selection-title">Your keep</h2></div><div id="selection-detail"></div></div>
+        <div id="command-actions" class="command-actions"></div>
+        <div class="command-footer"><span id="context-tip">Select a unit to issue orders.</span><button type="button" id="controls-button" class="text-button">Controls</button></div>
+      </section>
+      <section class="panel overview" aria-label="Battlefield map">
+        <div class="eyebrow overview-title"><span>Valley map</span><button id="home-button" class="text-button" type="button">Home</button></div>
+        <canvas id="minimap" width="250" height="142" aria-label="Click to move camera"></canvas>
+        <div class="map-footer"><span id="toll-state">Two crossings · one ford</span><div><button id="minus" type="button" aria-label="Zoom out">−</button><button id="plus" type="button" aria-label="Zoom in">+</button></div></div>
+      </section>
+    </footer>
+
+    <dialog id="match-dialog" class="dialog">
+      <form method="dialog" class="dialog-head"><div><div class="eyebrow">Feud &amp; Forge</div><h2>Match</h2></div><button type="submit" aria-label="Close">×</button></form>
+      <div class="dialog-section">
+        <p>Play a skirmish against the computer, or invite a friend to a browser-hosted duel.</p>
+        <div class="button-row"><button type="button" id="solo-button">New solo game</button><button type="button" id="host-button" class="primary">Host a duel</button></div>
+        <div id="invite-panel" hidden>
+          <label for="invite-link">Send this invitation</label>
+          <div class="field-row"><input id="invite-link" readonly><button id="copy-button" type="button">Copy</button></div>
+        </div>
+        <form id="join-form">
+          <label for="join-link">Join by room code or invitation</label>
+          <div class="field-row"><input id="join-link" autocomplete="off" placeholder="Paste an invitation"><button type="submit">Join</button></div>
+        </form>
+        <p id="room-status" class="muted" role="status"></p>
+      </div>
+      <div class="dialog-section replay-section">
+        <div class="button-row"><button type="button" id="save-replay">Export replay</button><button type="button" id="open-replay">Open replay</button></div>
+        <input type="file" accept=".json,application/json" id="replay-file" hidden>
+        <p>Replays contain tick-stamped orders from both sides.</p>
+      </div>
+      <a class="text-button license-link" href="./licenses/NOTICE.txt" target="_blank" rel="noopener">Licenses and notices</a>
+    </dialog>
+
+    <dialog id="tech-dialog" class="dialog">
+      <form method="dialog" class="dialog-head"><div><div class="eyebrow">Development</div><h2>Technology tree</h2></div><button type="submit" aria-label="Close">×</button></form>
+      <div class="tech-tree" id="tech-tree"></div>
+    </dialog>
+
+    <dialog id="help-dialog" class="dialog">
+      <form method="dialog" class="dialog-head"><div><div class="eyebrow">Field guide</div><h2>Controls</h2></div><button type="submit" aria-label="Close">×</button></form>
+      <dl class="controls-list">
+        <dt>Left-click / drag</dt><dd>Select a company or box-select troops.</dd>
+        <dt>Right-click</dt><dd>Move, attack a visible enemy, or gather at a resource site.</dd>
+        <dt>Shift + click</dt><dd>Toggle a unit in the selection.</dd>
+        <dt>Arrow keys / middle drag</dt><dd>Pan the view.</dd>
+        <dt>Q / E · scroll</dt><dd>Rotate and zoom the view.</dd>
+        <dt>A · F · S</dt><dd>Attack-move · change formation · halt.</dd>
+        <dt>1–9 / Ctrl + 1–9</dt><dd>Recall or assign a control group.</dd>
+        <dt>Space</dt><dd>Center the camera on your keep.</dd>
+      </dl>
+      <p class="help-foot">On touch screens, drag to pan. Select troops and use the order buttons before tapping a destination.</p>
+    </dialog>
+
+    <dialog id="result-dialog" class="dialog result">
+      <form method="dialog" class="dialog-head"><div><div class="eyebrow">Battle complete</div><h2 id="result-title">Victory</h2></div><button type="submit" aria-label="Close">×</button></form>
+      <div class="dialog-section"><p id="result-summary"></p><div class="button-row"><button type="button" id="result-save">Export replay</button><button type="button" id="result-menu" class="primary">Match menu</button></div></div>
+    </dialog>
+
+    <div id="loading" class="loading"><span class="crest" aria-hidden="true">✦</span><h2>Feud &amp; Forge</h2><p id="loading-message">Mustering the valley…</p></div>
+  </div>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

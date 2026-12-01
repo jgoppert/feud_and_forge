@@ -1,0 +1,21 @@
+Feud & Forge
+
+The original Modelica model, browser application, and procedural game art
+are distributed under the Apache License, Version 2.0.
+The license is in Apache-2.0.txt.
+
+The browser distribution includes third-party components subject to
+their own licenses. Full license texts are included next to this notice.
+
+- Three.js, MIT, Three.js Authors.
+- Trystero Core and Nostr, MIT, Dan Motzenbecker and contributors.
+- noble-secp256k1, MIT, Paul Miller.
+- The compiled world uses generated code from Rumoca, Apache-2.0,
+  CogniPilot Foundation and contributors.
+- FMI 3.0.2 C headers, BSD-2-Clause, MODELISAR consortium and the
+  Modelica Association Project FMI.
+- WASI libc and LLVM compiler-rt supply the WebAssembly C runtime and
+  compiler support routines. Their full licenses and notices are included.
+
+Historical references are credited in the project README. Maps, assets
+and code from commercial games are absent from the distribution.
