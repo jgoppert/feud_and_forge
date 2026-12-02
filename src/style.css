@@ -139,6 +139,13 @@ h1, h2 { font-family: Georgia, serif; font-weight: 500; }
 .dialog-head button { min-height: 32px; font-size: 1.14rem; padding: .18rem .6rem; }
 .dialog-section { padding: 1rem 1.13rem; }
 .dialog-section p, .help-foot { color: #d9dac9; line-height: 1.45; font-size: .92rem; }
+.audio-settings { display: grid; gap: .85rem; }
+.audio-control { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: .45rem; }
+.audio-control label { margin: 0; }
+.audio-control output { color: var(--gold); font-variant-numeric: tabular-nums; font-size: .83rem; }
+.audio-control input { grid-column: 1 / -1; width: 100%; accent-color: var(--gold); }
+.audio-settings .listing-option { margin: 0; }
+.audio-settings a { justify-self: start; }
 .button-row { display: flex; flex-wrap: wrap; gap: .47rem; margin: .7rem 0; }
 .primary { color: #242c21; background: #d5b477; border-color: #d5b477; }
 .primary:hover:not(:disabled) { background: #edcb8d; }

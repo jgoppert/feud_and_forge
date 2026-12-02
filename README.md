@@ -25,6 +25,10 @@ Build a lordship and command its army in a 3D real-time strategy game set in the
 
 On touch screens, drag to pan, pinch to zoom, tap to select, and use the order buttons before tapping the map.
 
+### Audio
+
+Music and sound start after you interact with the game. Open **Match → Audio settings** to adjust music and effects independently or mute both. The game saves your settings in your browser.
+
 ### Multiplayer
 
 Open **Match** to browse public rooms. Choose **Host a duel** to list a room or turn off **Show in the public room list** and share the invitation directly. Keep the host tab open while playing. A challenger who reloads can reclaim their seat in the same tab.
@@ -52,4 +56,4 @@ The two playable lordships are fictional. The landscape draws on the fortified r
 
 ## License
 
-The original code and artwork are available under [Apache 2.0](LICENSE). Bundled [Quaternius models](public/models/README.md) retain their CC0 dedication. See [NOTICE](NOTICE) and the [third-party licenses](public/licenses/) for other bundled components.
+The original code and artwork are available under [Apache 2.0](LICENSE). Bundled [Quaternius models](public/models/README.md) and [OpenGameArt audio](public/audio/CREDITS.txt) retain their CC0 dedication. See [NOTICE](NOTICE) and the [third-party licenses](public/licenses/) for other bundled components.

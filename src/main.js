@@ -2,6 +2,7 @@
 import './style.css';
 import { Battlefield, heraldry } from './battlefield.js';
 import { loadArt } from './art.js';
+import { GameAudio } from './audio.js';
 import { cleanOrder, createSimulation, decodeView, orders, pieces, readReplay, statuses, worldConfig } from './simulation.js';
 import { guestTicket, openRoom, roomCode, validRoom } from './room.js';
 import { openDirectory, roomName } from './directory.js';
@@ -17,6 +18,7 @@ const queues = [[], [], []];
 const controlGroups = new Map();
 const labels = new Map();
 const held = new Set();
+const sound = new GameAudio();
 
 let simulation;
 let config;
@@ -81,7 +83,9 @@ function belongs() {
 }
 
 function setSelection(ids) {
-  selected = new Set(ids);
+  const next = new Set(ids);
+  if (next.size && (next.size !== selected.size || [...next].some(id => !selected.has(id)))) sound.cue('select');
+  selected = next;
   field.selected = selected;
   actionSignature = '';
   refreshCommands();
@@ -105,8 +109,11 @@ function issue(kind, units, details = {}) {
     const data = { type: 'order', command, sequence: ++nextOrder };
     awaiting.set(data.sequence, data);
     void room.send(data, peer);
+  } else {
+    if (queues[side].length >= 16) return;
+    queues[side].push(command);
   }
-  else if (queues[side].length < 16) queues[side].push(command);
+  sound.cue('order');
   lastOrderTick = view.tick + 1;
 }
 
@@ -300,6 +307,7 @@ function refreshCommands() {
 function updateView(next) {
   if (!next || !field) return;
   view = next;
+  sound.observe(view);
   field.update(view, mode === 'replay' || !!view.winner);
   const alive = new Set(view.units.filter(unit => unit.owner === side).map(unit => unit.id));
   for (const id of selected) if (!alive.has(id)) selected.delete(id);
@@ -317,6 +325,7 @@ function updateView(next) {
   if (mode !== 'replay' && view.status && (view.status !== statusCode || (lastOrderTick && lastOrderTick > statusTick)) &&
       view.tick >= lastOrderTick) {
     notify(statuses[view.status]);
+    sound.cue('denied');
     statusTick = view.tick;
   }
   statusCode = view.status;
@@ -599,9 +608,10 @@ function registerControls() {
       const unit = selectAt(point);
       if (unit?.owner === side) {
         if (shift) {
-          if (selected.has(unit.id)) selected.delete(unit.id);
-          else selected.add(unit.id);
-          setSelection(selected);
+          const selection = new Set(selected);
+          if (selection.has(unit.id)) selection.delete(unit.id);
+          else selection.add(unit.id);
+          setSelection(selection);
         } else setSelection([unit.id]);
       } else if (!shift) setSelection([]);
     }
@@ -644,6 +654,7 @@ function registerControls() {
   $('minus').onclick = () => field.zoomBy(0.83);
   $('plus').onclick = () => field.zoomBy(1.2);
   $('menu-button').onclick = openMatchMenu;
+  $('audio-button').onclick = () => open($('audio-dialog'));
   $('controls-button').onclick = () => open($('help-dialog'));
   $('tech-button').onclick = () => { open($('tech-dialog')); updateResearch(); };
   $('solo-button').onclick = startSolo;
@@ -674,6 +685,23 @@ function registerControls() {
   $('result-save').onclick = saveReplay;
   $('open-replay').onclick = () => $('replay-file').click();
   $('replay-file').onchange = loadReplay;
+
+  for (const name of ['music', 'effects']) {
+    const input = $(`${name}-volume`);
+    const value = $(`${name}-level`);
+    input.value = sound.settings[name];
+    value.value = `${input.value}%`;
+    input.oninput = () => {
+      sound.setSettings({ [name]: input.valueAsNumber });
+      value.value = `${input.value}%`;
+    };
+  }
+  const mute = $('audio-mute');
+  mute.checked = sound.settings.muted;
+  mute.onchange = () => sound.setSettings({ muted: mute.checked });
+  const unlockAudio = () => sound.unlock();
+  for (const event of ['click', 'keydown', 'contextmenu']) document.addEventListener(event, unlockAudio, { capture: true });
+  document.addEventListener('visibilitychange', () => sound.visibilityChanged());
 }
 
 function updateRoomList(rows, connected) {
@@ -752,6 +780,7 @@ function closeRoom() {
 
 function resetMatch(nextMode, nextSide) {
   closeRoom();
+  sound.reset();
   mode = nextMode;
   side = nextSide;
   if (mode !== 'guest') shareLocation(null);
@@ -1007,6 +1036,7 @@ function animate(now) {
   field.frame(now);
   drawLabels();
   if (now - lastMapDraw >= 42) {
+    sound.setListener(field.focus, field.heading, field.zoom, config);
     drawMap();
     lastMapDraw = now;
   }

@@ -8,6 +8,8 @@ The browser distribution includes third-party components subject to
 their own licenses. Full license texts are included next to this notice.
 
 - Quaternius models and animations, CC0 1.0 Universal.
+- OpenGameArt music and sound effects, CC0 1.0 Universal.
+  Creator and source credits are in audio/CREDITS.txt in the browser distribution.
 - Three.js, MIT, Three.js Authors.
 - Trystero Core and Nostr, MIT, Dan Motzenbecker and contributors.
 - noble-secp256k1, MIT, Paul Miller.

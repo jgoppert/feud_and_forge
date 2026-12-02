@@ -1,0 +1,42 @@
+Feud & Forge music and sound
+
+All recordings below were obtained from OpenGameArt and are dedicated
+under CC0 1.0 Universal. See ../licenses/CC0-1.0.txt for the license text.
+https://creativecommons.org/publicdomain/zero/1.0/
+
+RandomMind
+  Medieval: The Bard's Tale (loop) — bards-tale.mp3
+  https://opengameart.org/content/medieval-the-bards-tale
+  Medieval: Battle — battle.mp3
+  https://opengameart.org/content/medieval-battle
+  Medieval: Victory Theme — victory.mp3
+  https://opengameart.org/content/medieval-victory-theme
+  Medieval: Defeat Theme — defeat.mp3
+  https://opengameart.org/content/medieval-defeat-theme
+  Sea and river wave sounds (Vistula field recording) — river.mp3
+  https://opengameart.org/content/sea-and-river-wave-sounds
+
+Ben Jaszczak and Brian Nelson (Still North Media)
+  Medieval sound effects - Weapon Textures
+  Crossbow Shoot — crossbow.mp3 and crossbow-2.mp3
+  Spear Swing — spear.mp3 and spear-2.mp3
+  https://opengameart.org/content/medieval-sound-effects-weapon-textures
+
+Iwan 'qubodup' Gabovitch
+  Impact — metal.mp3, stone.mp3, and wood.mp3
+  https://opengameart.org/content/impact
+
+Vehicle (Jan Schupke)
+  Fantasy Weapons and Apparel SFX Library — step-1.mp3 and step-2.mp3
+  https://opengameart.org/content/fantasy-weapons-and-apparel-sfx-library
+
+EZduzziteh
+  Horse Trotting — horse.mp3
+  https://opengameart.org/content/horse-trotting
+
+Kenney (www.kenney.nl)
+  Interface Sounds — select.mp3, order.mp3, and denied.mp3
+  https://opengameart.org/content/interface-sounds
+
+The game files are MP3 transcodes. The result themes and Foley clips
+were shortened where needed. River ambience was edited into a loop.

@@ -56,7 +56,7 @@
       <form method="dialog" class="dialog-head"><div><div class="eyebrow">Feud &amp; Forge</div><h2>Match</h2></div><button type="submit" aria-label="Close">×</button></form>
       <div class="dialog-section">
         <p>Play a skirmish against the computer, or invite a friend to a browser-hosted duel.</p>
-        <div class="button-row"><button type="button" id="solo-button">New solo game</button><button type="button" id="leave-button" hidden>Leave room</button></div>
+        <div class="button-row"><button type="button" id="solo-button">New solo game</button><button type="button" id="audio-button">Audio settings</button><button type="button" id="leave-button" hidden>Leave room</button></div>
         <div class="lobby-box">
           <div class="lobby-heading"><h3>Live rooms</h3><button id="refresh-rooms" type="button">Refresh</button></div>
           <p id="directory-status" class="muted" role="status">Looking for rooms…</p>
@@ -82,6 +82,16 @@
       </div>
       <a class="text-button license-link" href="./FeudForge.fmu" download>Download FMI 3 game model</a>
       <a class="text-button license-link" href="./licenses/NOTICE.txt" target="_blank" rel="noopener">Licenses and notices</a>
+    </dialog>
+
+    <dialog id="audio-dialog" class="dialog" aria-labelledby="audio-title">
+      <form method="dialog" class="dialog-head"><div><h2 id="audio-title">Audio settings</h2></div><button type="submit" aria-label="Close">×</button></form>
+      <div class="dialog-section audio-settings">
+        <div class="audio-control"><label for="music-volume">Music</label><output id="music-level" for="music-volume">45%</output><input id="music-volume" type="range" min="0" max="100" value="45"></div>
+        <div class="audio-control"><label for="effects-volume">Sound effects</label><output id="effects-level" for="effects-volume">75%</output><input id="effects-volume" type="range" min="0" max="100" value="75"></div>
+        <label class="listing-option"><input id="audio-mute" type="checkbox"> Mute all audio</label>
+        <a class="text-button" href="./audio/CREDITS.txt" target="_blank" rel="noopener">Music and sound credits</a>
+      </div>
     </dialog>
 
     <dialog id="tech-dialog" class="dialog">
